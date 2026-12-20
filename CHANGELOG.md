@@ -5,6 +5,8 @@ SemVer.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Added
 
 - Initial workspace: `cs-i18n`, `cs-domain`, `cs-engine`, `cs-ui`, `cs-app`.
