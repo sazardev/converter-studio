@@ -74,7 +74,11 @@ elif [[ "$CROSS" -eq 1 ]]; then
     unset GOBIN
     CGO_ENABLED=0 go install \
         "github.com/sazardev/go-pretty-converter/cmd/pretty-converter@${VERSION}"
-    GO_BIN="$(go env GOPATH)/bin/pretty-converter${EXE}"
+    # Go cross-installs under $GOPATH/bin/<goos>_<goarch>/.
+    GO_BIN="$(go env GOPATH)/bin/${EFFECTIVE_GOOS}_${TARGET_ARCH}/pretty-converter${EXE}"
+    if [[ ! -f "$GO_BIN" ]]; then
+        GO_BIN="$(go env GOPATH)/bin/pretty-converter${EXE}"
+    fi
     cp "$GO_BIN" "$OUT"
 else
     echo "engine: installing $VERSION via go install (${EFFECTIVE_GOOS}/${TARGET_ARCH})"
