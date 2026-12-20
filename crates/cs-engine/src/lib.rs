@@ -316,7 +316,12 @@ impl Engine {
         self.run_json(&args, cwd, cancel)
     }
 
-    /// Scaffold a new project with `init --bare --json`.
+    /// Scaffold a new project with `init --bare` (human mode).
+    ///
+    /// The engine's `init --json` mode prints paths with `fmt.Printf` instead of
+    /// `encoding/json`, which produces invalid JSON for Windows paths containing
+    /// backslashes. We run the human mode instead and build the typed result
+    /// from the validated inputs; project creation itself is identical.
     pub fn init_project(
         &self,
         directory: &Path,
@@ -325,27 +330,39 @@ impl Engine {
         theme: &str,
         cancel: &CancelFlag,
     ) -> Result<InitResult, EngineError> {
+        let theme = if theme.trim().is_empty() {
+            "default"
+        } else {
+            theme.trim()
+        };
         let mut args = os_args(&["--no-color", "init"]);
         args.push(directory.as_os_str().to_owned());
         args.extend(os_args(&[
-            "--bare",
-            "--title",
-            title,
-            "--author",
-            author,
-            "--theme",
-            if theme.trim().is_empty() {
-                "default"
-            } else {
-                theme
-            },
-            "--json",
+            "--bare", "--title", title, "--author", author, "--theme", theme,
         ]));
         let cwd = directory
             .parent()
             .filter(|p| p.is_dir())
             .unwrap_or(Path::new("."));
-        self.run_json(&args, cwd, cancel)
+        let output = self.capture(&args, cwd, cancel)?;
+        if output.cancelled {
+            return Err(EngineError::Cancelled);
+        }
+        if !output.success {
+            return Err(exit_error(&output));
+        }
+        let absolute = if directory.is_absolute() {
+            directory.to_path_buf()
+        } else {
+            cwd.join(directory)
+        };
+        Ok(InitResult {
+            directory: absolute.to_string_lossy().into_owned(),
+            book_title: title.to_owned(),
+            author: author.to_owned(),
+            theme: theme.to_owned(),
+            source: "book".to_owned(),
+        })
     }
 
     /// List builtin + custom themes visible from `cwd`.
