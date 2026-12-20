@@ -1,0 +1,4 @@
+avoid-breaking-exported-api = false
+too-many-lines-threshold = 160
+type-complexity-threshold = 300
+msrv = "1.100"

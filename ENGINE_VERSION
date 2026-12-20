@@ -1,0 +1,3 @@
+# go-pretty-converter CLI version pinned by Converter Studio.
+# Update together with scripts/build-engine.sh and the contract tests.
+v0.12.1

@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            goos: linux
+            goarch: amd64
+            artifact: converter-studio-linux-x86_64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            goos: darwin
+            goarch: arm64
+            artifact: converter-studio-macos-aarch64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            goos: darwin
+            goarch: amd64
+            artifact: converter-studio-macos-x86_64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            goos: windows
+            goarch: amd64
+            artifact: converter-studio-windows-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libfontconfig-dev libfreetype6-dev libxcb1-dev libxcb-xkb-dev \
+            pkg-config
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+      - name: Build app
+        shell: bash
+        run: cargo build -p cs-app --release --target "${{ matrix.target }}"
+      - name: Build pinned engine sidecar
+        shell: bash
+        env:
+          ENGINE_GOOS: ${{ matrix.goos }}
+          ENGINE_GOARCH: ${{ matrix.goarch }}
+        run: ./scripts/build-engine.sh
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist/engine
+          cp "target/${{ matrix.target }}/release/converter-studio" dist/converter-studio
+          cp target/engine/pretty-converter dist/engine/pretty-converter
+          tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist/engine
+          cp "target/${{ matrix.target }}/release/converter-studio.exe" dist/converter-studio.exe
+          cp target/engine/pretty-converter.exe dist/engine/pretty-converter.exe
+          cd dist && 7z a "../${{ matrix.artifact }}.zip" .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ matrix.artifact }}.tar.gz
+            ${{ matrix.artifact }}.zip

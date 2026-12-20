@@ -1,0 +1,14 @@
+/target/
+/target/engine/
+**/*.rs.bk
+.DS_Store
+Thumbs.db
+
+# Local project metadata created by Converter Studio
+.pretty-converter/
+
+# Local environment / tooling
+.env
+.env.*
+!.env.example
+*.local.toml

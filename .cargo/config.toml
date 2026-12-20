@@ -1,0 +1,12 @@
+[alias]
+lint = "clippy --workspace --all-targets -- -D warnings"
+fmt-check = "fmt --all -- --check"
+check-all = "check --workspace --all-targets"
+test-all = "test --workspace"
+
+[net]
+git-fetch-with-cli = true
+
+[build]
+# Keep debug symbols minimal to reduce disk/RAM during development.
+incremental = true

@@ -1,0 +1,17 @@
+[files]
+extend-exclude = [
+    "target/",
+    ".git/",
+    "Cargo.lock",
+    # English/Spanish i18n catalog: Spanish UI copy triggers the English-only
+    # typos dictionary on purpose; parity and non-empty checks cover this file.
+    "crates/cs-i18n/src/lib.rs",
+]
+
+[default]
+locale = "en"
+
+[default.extend-identifiers]
+gpui = "gpui"
+sazardev = "sazardev"
+prettyconverter = "prettyconverter"

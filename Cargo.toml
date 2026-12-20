@@ -1,0 +1,92 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/cs-app",
+    "crates/cs-domain",
+    "crates/cs-engine",
+    "crates/cs-i18n",
+    "crates/cs-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["sazardev"]
+repository = "https://github.com/sazardev/converter-studio"
+rust-version = "1.100"
+
+[workspace.dependencies]
+# GPUI Kit pins the matching GPUI snapshot crates for us. Keep this an exact
+# requirement: GPUI is pre-1.0 and minor bumps can change behavior.
+gpui-kit = { version = "=1.0.0", features = [
+    "tree-sitter-markdown",
+    "tree-sitter-markdown-inline",
+    "tree-sitter-yaml",
+    "tree-sitter-rust",
+    "tree-sitter-go",
+    "tree-sitter-javascript",
+    "tree-sitter-bash",
+] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_yaml_ng = "0.10.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+sha2 = "0.11.3"
+time = { version = "0.3", features = ["formatting", "local-offset"] }
+directories = "6.0.0"
+tempfile = "3"
+
+cs-i18n = { path = "crates/cs-i18n" }
+cs-domain = { path = "crates/cs-domain" }
+cs-engine = { path = "crates/cs-engine" }
+cs-ui = { path = "crates/cs-ui" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+# Fast feedback loop while keeping GPUI smooth at runtime.
+# Dependencies are optimized but keep line tables so panics remain useful.
+# This costs less RAM than full debug info and makes the UI feel native-speed
+# even in debug builds.
+[profile.dev]
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = "line-tables-only"
+
+# Optimized test builds are slower to link; default is fine for `cargo test`.
+[profile.test]
+debug = "line-tables-only"
+
+# Small, fast release binary. Thin LTO + one codegen unit gives most of fat
+# LTO's speed and size wins with a much smaller compile-time RAM footprint.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+
+# Optional distribution profile for shipping builds (e.g. `--profile dist`).
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+strip = "symbols"

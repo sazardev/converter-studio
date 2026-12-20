@@ -1,0 +1,59 @@
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+all-features = true
+
+[advisories]
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+# Transitive unmaintained crates coming from GPUI Kit 1.0.0 / GPUI 0.3.0.
+# None of these are runtime APIs owned by Converter Studio and none have a
+# safe upgrade available. Re-evaluate on every GPUI Kit bump.
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste: build-time macro dependency of gpui-component 1.0.0" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser: pulled in by gpui 0.3.0 and cosmic-text" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml: pulled in by serde_yaml_ng via gpui-component" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: Linux D-Bus stack of gpui_platform_linux" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: Linux D-Bus stack of gpui_platform_linux" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: Linux D-Bus stack of gpui_platform_linux" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CC0-1.0",
+    "BSL-1.0",
+    "OpenSSL",
+    "0BSD",
+    "Unlicense",
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
