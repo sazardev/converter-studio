@@ -48,6 +48,8 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+      - name: Add Rust target for pinned toolchain
+        run: rustup target add "${{ matrix.target }}"
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
