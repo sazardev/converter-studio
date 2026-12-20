@@ -154,7 +154,10 @@ fn converts_epub_without_chrome_and_reports_json() {
     assert_eq!(outcome.outputs.len(), 1);
     let epub = &outcome.outputs[0];
     assert_eq!(epub.format, Format::Epub);
-    assert_eq!(epub.output_path, dir.path().join("dist/book.epub"));
+    let expected = std::fs::canonicalize(dir.path())
+        .expect("canonical temp dir")
+        .join("dist/book.epub");
+    assert_eq!(epub.output_path, expected);
     let result = epub.result.as_ref().expect("epub should succeed");
     assert!(result.documents >= 1);
     assert_eq!(result.outputs.len(), 1);
