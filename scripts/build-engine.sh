@@ -50,6 +50,14 @@ if [[ -n "$TARGET_GOARCH" ]]; then
     export GOARCH="$TARGET_GOARCH"
 fi
 
+HOST_GOOS="$(go env GOHOSTOS)"
+HOST_GOARCH="$(go env GOHOSTARCH)"
+TARGET_ARCH="${TARGET_GOARCH:-$HOST_GOARCH}"
+CROSS=0
+if [[ "$EFFECTIVE_GOOS" != "$HOST_GOOS" || "$TARGET_ARCH" != "$HOST_GOARCH" ]]; then
+    CROSS=1
+fi
+
 CORE_DIR="${ENGINE_CORE_DIR:-$ROOT/../go-pretty-converter}"
 if [[ -d "$CORE_DIR/cmd/pretty-converter" && -z "$TARGET_GOOS" ]]; then
     echo "engine: building $VERSION from $CORE_DIR"
@@ -59,8 +67,17 @@ if [[ -d "$CORE_DIR/cmd/pretty-converter" && -z "$TARGET_GOOS" ]]; then
             -ldflags "-s -w -X github.com/sazardev/go-pretty-converter/version.Version=${VERSION#v}" \
             -o "$OUT" ./cmd/pretty-converter
     )
+elif [[ "$CROSS" -eq 1 ]]; then
+    # `go install` refuses GOBIN when cross-compiling; install to GOPATH/bin
+    # for the target platform and copy the binary into target/engine.
+    echo "engine: cross-installing $VERSION via go install (${EFFECTIVE_GOOS}/${TARGET_ARCH})"
+    unset GOBIN
+    CGO_ENABLED=0 go install \
+        "github.com/sazardev/go-pretty-converter/cmd/pretty-converter@${VERSION}"
+    GO_BIN="$(go env GOPATH)/bin/pretty-converter${EXE}"
+    cp "$GO_BIN" "$OUT"
 else
-    echo "engine: installing $VERSION via go install (${EFFECTIVE_GOOS}/${TARGET_GOARCH:-host})"
+    echo "engine: installing $VERSION via go install (${EFFECTIVE_GOOS}/${TARGET_ARCH})"
     GOBIN="$OUT_DIR" CGO_ENABLED=0 go install \
         "github.com/sazardev/go-pretty-converter/cmd/pretty-converter@${VERSION}"
 fi
