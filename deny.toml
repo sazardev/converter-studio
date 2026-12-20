@@ -9,7 +9,7 @@ targets = [
 all-features = true
 
 [advisories]
-db-path = "~/.cargo/advisory-db"
+db-path = "~/.cargo/advisory-db-deny"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
 # Transitive unmaintained crates coming from GPUI Kit 1.0.0 / GPUI 0.3.0.
