@@ -15,3 +15,9 @@ locale = "en"
 gpui = "gpui"
 sazardev = "sazardev"
 prettyconverter = "prettyconverter"
+
+# Spanish words in localized chapter templates (cs-domain/templates.rs).
+[default.extend-words]
+argumentos = "argumentos"
+principales = "principales"
+vas = "vas"

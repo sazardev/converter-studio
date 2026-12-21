@@ -12,11 +12,20 @@
     clippy::cast_sign_loss
 )]
 
+pub mod adopt;
+pub mod blocks;
 pub mod config;
+pub mod doctor;
+pub mod drafts;
 pub mod frontmatter;
 pub mod history;
+pub mod markdown_edit;
+pub mod markdown_render;
+pub mod memory;
+pub mod notebook;
 pub mod project;
 pub mod settings;
+pub mod templates;
 
 /// Errors produced by the domain layer.
 #[derive(Debug)]

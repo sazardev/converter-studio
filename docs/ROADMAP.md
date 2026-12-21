@@ -43,34 +43,57 @@ definition. Checked items exist in the repository today and have automated cover
 ## 3. Projects & files
 
 - [x] Open existing folder, scaffold new project via engine `init --bare`, recent projects list
+- [x] Custom flat file explorer modal (Open / New / Import tabs, typed path bar with `~` + Enter,
+      Up/Home, folder list with notebook badges, bounded current-folder doc counts, error/loading states)
+- [x] Folder adoption/import: in-place `source: .` config or copy docs into a fresh sibling notebook
+- [x] Local session memory: auto-reopen last notebook + view/chapter/settings page/explorer folder
+- [x] Draft journal under `.pretty-converter/drafts/` with auto-recovery notice + save clearing
+- [x] Workspace Doctor: environment/settings/notebook checks and safe one-click adjustments
 - [x] Document scan sorted by `[X.Y.Z]` with filename-derived fallback IDs/titles
 - [x] Create MDX document with unique ID/file name; atomic write; save
 - [x] Delete moves to `.pretty-converter/trash` instead of hard delete (with two-step confirm)
 - [x] Path containment checks inside source directory; safe renames in domain layer
 - [x] Settings persistence with atomic writes and corrupt-file backup
-- [ ] UI: rename document, duplicate document, drag-and-drop import
+- [x] UI: rename chapter (frontmatter title + matching heading)
+- [ ] Duplicate chapter, drag-and-drop import
 - [ ] Frontmatter visual form synced to raw MDX block (preserve formatting/extra keys)
-- [ ] Reorder chapters with assisted ID renumbering + preview
+- [x] Reorder chapters up/down by swapping `[X.Y.Z]` IDs (keeps filenames and content)
+- [ ] Assisted bulk ID renumbering preview
 - [ ] External change watcher (`notify`) with reload/overwrite/conflict diff bar
-- [ ] Autosave debounce + crash recovery journal for unsaved buffers
+- [x] Debounced autosave (900 ms) + save-on-switch protection
+- [ ] Crash recovery journal for unsaved buffers
 - [ ] Search/filter across documents and full-content search
 - [ ] Project config editor (all fields) with unknown-key preservation and raw YAML view
 
 ## 4. Editor (first-class)
 
-- [x] GPUI Kit Tree-sitter editor: MDX/Markdown highlighting, line numbers, folding, IME,
-      multi-cursor, column selection, find/replace, context menu, undo/redo
-- [x] Dirty tracking via subscriptions; explicit Save (Ctrl/Cmd+S) + button
-- [x] Code grammars bundled selectively (Markdown, YAML, Rust, Go, JS, Bash)
-- [ ] MDX component/directive highlighting query extension (e.g. `<DeepDive>`, `<Warning>`, `<Axiom>`)
-- [ ] Frontmatter YAML injection highlighting at top of MDX files
+- [x] Live Notion-style block editor: headings, paragraphs, lists, quotes, code, tinted callouts and
+      dividers edited in place — replaces Split/Preview and raw-source code-editor modes
+- [x] Inline style runs (bold, italic, code, links) rendered on palette tints; automatic
+      `**bold**` / `*italic*` / `` `code` `` / `[link](url)` and block Markdown shortcuts
+- [x] Slash block menu (`/`) with filtering, click/Enter select and Esc close; hover `+`/delete
+      block gutter controls; active-block visibility
+- [x] Command palette (`Ctrl/Cmd+Shift+P`): navigation, new chapter, save/analyze, sidebar toggle,
+      settings pages, language/notebook switch and selection formatting
+- [x] Chapter page: click-to-rename title (updates frontmatter + matching hidden H1), status pills,
+      words/reading/saved meta, Analyze/Save/Publish, diagnostics summary, icon footer actions
+- [x] Clean body-only editing surface with managed frontmatter chrome; autosave (900 ms) +
+      save-on-switch + explicit Save (Ctrl/Cmd+S)
+- [x] Localized chapter templates (Blank, Chapter, Essay, Study notes, Blog post, Tutorial) in
+      compact notebook composer
+- [x] Compact notebook overview (progress line, status pills, reorder arrows), Welcome Home/Open/New
+      screens, collapsible persisted drawer, no appbar, floating controls, command palette overlay
+- [x] Focused Settings sub-pages (General, Appearance, Editor, Engine, History retention, About)
+      with app theme cards, text size and autosave controls
+- [x] Panel-free Linux typography with Noto Sans weights/italics; tinted palette pills/callouts
+- [ ] Cross-block keyboard ergonomics: Arrow Up/Down between blocks, Backspace merge/delete at block
+      start, slash-menu arrow selection, Tab/Shift-Tab list indentation
+- [ ] Block drag reorder + drag/add handles; heading outline/TOC panel
 - [ ] Inline diagnostics (gutter markers, underlines, problems panel navigation) from local checks +
       debounced `analyze --json` / `check`
-- [ ] Debounced autosave + save-on-switch protection (already blocks switching while dirty)
 - [ ] Open in external editor; reveal in file manager
-- [ ] Editor settings applied live (wrap, line numbers, folding, font size)
-- [ ] Split view with outline/TOC of headings (and optional approximate in-app Markdown preview)
-- [ ] Large-file safeguards: virtualized doc list, editor tuning, bounded diagnostics rendering
+- [ ] Large-file safeguards: virtualized block list, bounded diagnostics rendering
+- [ ] Slash menu custom commands / templates and keyboard shortcut customization
 
 ## 5. Conversion (full engine surface)
 
@@ -109,8 +132,10 @@ definition. Checked items exist in the repository today and have automated cover
 ## 7. Themes
 
 - [x] Flat app themes: tokens, Paper/Ink builtins, WCAG contrast checks, JSON schema version 1
-- [x] Custom app theme store (save/list/resolve/delete/import/export, builtin-name protection)
-- [x] App themes view with live swatches, apply, duplicate, delete custom
+- [x] Custom app theme store (save/list/resolve/delete/import/export, reserved-name protection)
+- [x] App theme management in Settings › Appearance with live swatches, apply, duplicate, delete custom
+- [x] Omarchy UI inheritance: active `colors.toml` parsing, light/dark contrast-adaptive palette,
+      live watcher, Reload theme, detected status and Paper fallback when unavailable
 - [x] Engine theme catalog with 17 builtin previews, engine descriptions verified by contract tests
 - [x] Engine custom theme discovery + selection; `theme new/add/show` in engine crate
 - [ ] Visual app-theme editor (all color tokens, radius, live preview, contrast diagnostics)
@@ -122,15 +147,19 @@ definition. Checked items exist in the repository today and have automated cover
 
 ## 8. Settings, i18n, accessibility, polish
 
+- [x] Settings sub-pages (General, Appearance, Editor, Engine, History retention, About) with inner nav
+- [x] Welcome Home with Open/New/Import explorer actions + recent notebooks
+- [x] Overlay panels (command palette, explorer) occlude backdrop clicks; Esc/backdrop close
 - [x] Language switch (EN/ES) persisted and instant; editor/retention/engine/chrome/calibre paths
 - [x] Engine path override + redetect; tool paths save
 - [x] Keyboard action binding for Save; flat buttons/icons with visible focus colors
-- [ ] Live-apply editor prefs (autosave, wrap, line numbers, folding)
-- [ ] Full keyboard navigation, command palette (Ctrl/Cmd+K), configurable shortcuts, menus
+- [x] Live-apply editor prefs (autosave, text size) + live block palette/theme updates
+- [x] Command palette overlay (Ctrl/Cmd+Shift+P) with navigation/actions/settings/formatting
+- [ ] Full block/slash keyboard navigation, configurable shortcuts, native menus
 - [ ] Complete AccessKit roles/labels/states across every interactive element
 - [ ] Empty/loading/error states for every flow; non-blocking toasts/notifications
 - [ ] Additional locales (catalog structure already supports adding without code changes)
-- [ ] App chrome: custom titlebar option, window state persistence, single-instance handling
+- [ ] App chrome: custom titlebar option, window geometry persistence, single-instance handling, multiple named workspaces
 - [ ] Performance profiling pass: frame budget ≤8–16 ms, virtualized lists, no render allocations
       from large string clones where avoidable
 

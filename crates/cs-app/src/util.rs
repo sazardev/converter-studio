@@ -4,6 +4,38 @@ use std::path::Path;
 
 use cs_engine::Format;
 
+/// Platform UI font family with real weight/italic faces available.
+///
+/// GPUI's Linux default maps to "IBM Plex Sans", which is often absent and
+/// falls back without weight matching. "Noto Sans" is ubiquitous on Linux and
+/// ships regular/bold/italic faces; macOS and Windows keep the system UI font.
+pub(crate) const fn ui_font_family() -> &'static str {
+    #[cfg(target_os = "linux")]
+    {
+        "Noto Sans"
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        ".SystemUIFont"
+    }
+}
+
+/// Deterministic monospace family per platform for preview code blocks.
+pub(crate) const fn mono_family() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "Menlo"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "Consolas"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        "DejaVu Sans Mono"
+    }
+}
+
 /// Trim a setting string, mapping blank values to `None`.
 pub(crate) fn non_empty(value: &str) -> Option<String> {
     let trimmed = value.trim();

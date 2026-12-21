@@ -3,10 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
+use cs_i18n::Locale;
+
 use crate::config::{CONFIG_FILE, Config};
 use crate::frontmatter::{
     DocumentEntry, DocumentId, Frontmatter, new_document_source, scan_documents, split_source,
+    update_frontmatter,
 };
+use crate::templates::{self, TemplateKind};
 use crate::{DomainError, atomic_write, io_err};
 
 /// Directory holding app-managed project metadata (history, artifacts, trash).
@@ -185,6 +189,119 @@ impl Project {
             words: title.split_whitespace().count(),
             modified_ms: 0,
         })
+    }
+
+    /// Create a new chapter from a localized starter template.
+    pub fn create_chapter(
+        &self,
+        title: &str,
+        template: TemplateKind,
+        locale: Locale,
+    ) -> Result<DocumentEntry, DomainError> {
+        let source = self.source_dir();
+        std::fs::create_dir_all(&source).map_err(io_err(&source))?;
+        let title = if title.trim().is_empty() {
+            "Untitled"
+        } else {
+            title.trim()
+        };
+        let id = self.next_id()?;
+        let slug = slugify(title);
+        let file_name = unique_file_name(&source, &slug, "mdx");
+        let path = source.join(file_name);
+        let fm = Frontmatter {
+            id: id.bracket(),
+            title: title.to_owned(),
+            status: "Draft".to_owned(),
+            ..Frontmatter::default()
+        };
+        let body = templates::body(locale, template, title);
+        let content = new_document_source(&fm, &body)?;
+        self.write_document(&path, &content)?;
+        let words = crate::frontmatter::word_count(&body);
+        Ok(DocumentEntry {
+            path: path.clone(),
+            file_name: path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_owned(),
+            id: id.bracket(),
+            title: title.to_owned(),
+            subtitle: String::new(),
+            tags: Vec::new(),
+            difficulty: String::new(),
+            status: "Draft".to_owned(),
+            completeness: 0,
+            depends_on: Vec::new(),
+            auto: false,
+            parse_error: None,
+            words,
+            modified_ms: 0,
+        })
+    }
+
+    /// Move a document one position earlier (`delta = -1`) or later (`delta = 1`)
+    /// by swapping its `[X.Y.Z]` ID with its neighbor.
+    ///
+    /// Swapping IDs instead of renaming files keeps filenames and links stable
+    /// while preserving the engine's canonical ID-based ordering. Documents
+    /// without frontmatter get one materialized with the borrowed ID.
+    pub fn move_document(
+        &self,
+        path: &Path,
+        delta: i32,
+    ) -> Result<Vec<DocumentEntry>, DomainError> {
+        if delta != -1 && delta != 1 {
+            return Err(DomainError::Invalid(
+                "chapter move delta must be -1 or 1".to_owned(),
+            ));
+        }
+        let docs = self.list_documents()?;
+        let Some(index) = docs.iter().position(|doc| doc.path == path) else {
+            return Err(DomainError::Invalid(format!(
+                "document not found: {}",
+                path.display()
+            )));
+        };
+        let target_index = if delta < 0 {
+            if index == 0 {
+                return Ok(docs);
+            }
+            index - 1
+        } else {
+            if index + 1 >= docs.len() {
+                return Ok(docs);
+            }
+            index + 1
+        };
+        let current = &docs[index];
+        let neighbor = &docs[target_index];
+        let current_id = DocumentId::parse(&current.id)
+            .ok_or_else(|| DomainError::Invalid(format!("invalid document id: {}", current.id)))?;
+        let neighbor_id = DocumentId::parse(&neighbor.id)
+            .ok_or_else(|| DomainError::Invalid(format!("invalid document id: {}", neighbor.id)))?;
+        self.set_document_id(current, &neighbor_id)?;
+        self.set_document_id(neighbor, &current_id)?;
+        self.list_documents()
+    }
+
+    fn set_document_id(&self, entry: &DocumentEntry, id: &DocumentId) -> Result<(), DomainError> {
+        let raw = self.read_document(&entry.path)?;
+        let split = split_source(&raw)?;
+        let updated = if let Some(mut fm) = split.frontmatter {
+            fm.id = id.bracket();
+            update_frontmatter(&raw, &fm)?
+        } else {
+            let fm = Frontmatter {
+                id: id.bracket(),
+                title: entry.title.clone(),
+                status: entry.status.clone(),
+                ..Frontmatter::default()
+            };
+            new_document_source(&fm, split.body)?
+        };
+        self.write_document(&entry.path, &updated)
     }
 
     /// Rename a document file (keeps content and frontmatter untouched).
@@ -479,5 +596,85 @@ mod tests {
         project.save_config().unwrap();
         project.reload_config().unwrap();
         assert_eq!(project.config().title, "Changed");
+    }
+
+    #[test]
+    fn creates_chapters_with_localized_templates() {
+        let (_dir, project) = setup();
+        let chapter = project
+            .create_chapter("First Steps", TemplateKind::Chapter, Locale::En)
+            .unwrap();
+        assert_eq!(chapter.id, "[1.0.0]");
+        assert_eq!(chapter.status, "Draft");
+        let raw = std::fs::read_to_string(&chapter.path).unwrap();
+        assert!(raw.contains("# First Steps"));
+        assert!(raw.contains("## Key ideas"));
+        let es = project
+            .create_chapter("Primeros pasos", TemplateKind::Notes, Locale::Es)
+            .unwrap();
+        assert_eq!(es.id, "[2.0.0]");
+        let raw = std::fs::read_to_string(&es.path).unwrap();
+        assert!(raw.contains("## Ideas clave"));
+    }
+
+    #[test]
+    fn moves_chapters_by_swapping_ids_and_preserves_content() {
+        let (_dir, project) = setup();
+        let one = project.create_document("One").unwrap();
+        let two = project.create_document("Two").unwrap();
+        let three = project.create_document("Three").unwrap();
+        // Give the middle document an extra key to check preservation.
+        let raw = std::fs::read_to_string(&two.path).unwrap();
+        let with_extra = raw.replace("status: Draft", "status: Draft\ncustom: keep");
+        std::fs::write(&two.path, with_extra).unwrap();
+
+        let docs = project.move_document(&two.path, -1).unwrap();
+        let titles: Vec<&str> = docs.iter().map(|d| d.title.as_str()).collect();
+        assert_eq!(titles, ["Two", "One", "Three"]);
+        assert_eq!(docs[0].path, two.path);
+        assert_eq!(docs[0].id, "[1.0.0]");
+        assert_eq!(docs[1].id, "[2.0.0]");
+        let moved_two = std::fs::read_to_string(&two.path).unwrap();
+        assert!(moved_two.contains("custom: keep"));
+        assert!(moved_two.contains("# Two"));
+        assert!(
+            std::fs::read_to_string(&one.path)
+                .unwrap()
+                .contains("# One")
+        );
+
+        let docs = project.move_document(&one.path, 1).unwrap();
+        let titles: Vec<&str> = docs.iter().map(|d| d.title.as_str()).collect();
+        assert_eq!(titles, ["Two", "Three", "One"]);
+        let _ = three;
+
+        // Boundary moves are a no-op.
+        let docs = project.move_document(&two.path, -1).unwrap();
+        assert_eq!(docs[0].title, "Two");
+        assert!(project.move_document(&two.path, 2).is_err());
+    }
+
+    #[test]
+    fn moving_documents_without_frontmatter_materializes_ids() {
+        let (_dir, project) = setup();
+        let source = project.source_dir();
+        std::fs::create_dir_all(&source).unwrap();
+        let first = source.join("01-alpha.md");
+        let second = source.join("02-beta.md");
+        std::fs::write(&first, "# Alpha\n").unwrap();
+        std::fs::write(&second, "# Beta\n").unwrap();
+        let docs = project.list_documents().unwrap();
+        assert_eq!(docs[0].title, "Alpha");
+        let moved = project.move_document(&first, 1).unwrap();
+        assert_eq!(moved[0].title, "Beta");
+        assert_eq!(moved[0].id, "[1.0.0]");
+        assert_eq!(moved[1].title, "Alpha");
+        assert_eq!(moved[1].id, "[2.0.0]");
+        let raw = std::fs::read_to_string(&first).unwrap();
+        let split = split_source(&raw).unwrap();
+        let fm = split.frontmatter.expect("frontmatter materialized");
+        assert_eq!(fm.id, "[2.0.0]");
+        assert_eq!(fm.title, "Alpha");
+        assert!(raw.contains("# Alpha"));
     }
 }

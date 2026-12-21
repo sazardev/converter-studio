@@ -33,6 +33,11 @@ pub fn user_themes_dir() -> Result<PathBuf, DomainError> {
     Ok(user_config_dir()?.join("themes"))
 }
 
+/// Return the user's home directory, when it can be resolved.
+pub fn user_home_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
+}
+
 /// Persisted user settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -43,12 +48,8 @@ pub struct Settings {
     pub app_theme: String,
     /// Save documents automatically after a short pause.
     pub autosave: bool,
-    /// Editor word wrap.
-    pub word_wrap: bool,
-    /// Editor line numbers.
-    pub line_numbers: bool,
-    /// Editor code folding.
-    pub folding: bool,
+    /// Writer editor text size in pixels (clamped by the app).
+    pub editor_font_size: u32,
     /// Maximum unpinned revisions kept per project.
     pub history_max_versions: u32,
     /// Override path for the pretty-converter engine binary.
@@ -57,6 +58,8 @@ pub struct Settings {
     pub chrome_path: String,
     /// Override path for Calibre's ebook-convert.
     pub calibre_path: String,
+    /// Whether the workspace drawer is collapsed.
+    pub sidebar_collapsed: bool,
     /// Most recently opened project folders, newest first.
     pub recent_projects: Vec<PathBuf>,
 }
@@ -66,14 +69,13 @@ impl Default for Settings {
         Self {
             language: Locale::detect().code().to_owned(),
             app_theme: "paper".to_owned(),
-            autosave: false,
-            word_wrap: true,
-            line_numbers: true,
-            folding: true,
+            autosave: true,
+            editor_font_size: 17,
             history_max_versions: 30,
             engine_path: String::new(),
             chrome_path: String::new(),
             calibre_path: String::new(),
+            sidebar_collapsed: false,
             recent_projects: Vec::new(),
         }
     }
@@ -161,10 +163,10 @@ mod tests {
         let settings = Settings::default();
         assert!(["en", "es"].contains(&settings.language.as_str()));
         assert_eq!(settings.app_theme, "paper");
-        assert!(settings.word_wrap);
-        assert!(settings.line_numbers);
-        assert!(settings.folding);
+        assert!(settings.autosave);
+        assert_eq!(settings.editor_font_size, 17);
         assert_eq!(settings.history_max_versions, 30);
+        assert!(!settings.sidebar_collapsed);
         assert!(settings.recent_projects.is_empty());
     }
 

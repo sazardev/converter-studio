@@ -1,10 +1,14 @@
 //! Molecules: small compositions of atoms with a single purpose.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, ClickEvent, ElementId, Rgba, SharedString, Window, div, px};
+use gpui_kit::{
+    AnyElement, App, ClickEvent, ElementId, FontWeight, Rgba, Role, SharedString, Window, div, px,
+    relative,
+};
 
-use crate::theme::Palette;
-use crate::ui::atoms::toggle_button;
+use crate::theme::{Palette, tint};
+use crate::ui::atoms::{icon_tile, status_dot};
 
 /// Semantic color role for notices and badges.
 #[derive(Debug, Clone, Copy)]
@@ -22,40 +26,12 @@ impl Tone {
     }
 }
 
-/// Standard page title + optional subtitle.
-pub fn page_header(
-    title: impl Into<SharedString>,
-    subtitle: Option<SharedString>,
-    p: Palette,
-) -> AnyElement {
-    let title: SharedString = title.into();
+/// Compact Notion/Zed-style page title.
+pub fn page_title(title: impl Into<SharedString>, p: Palette) -> AnyElement {
     div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .text_size(px(24.))
-                .font_weight(gpui_kit::FontWeight::BOLD)
-                .text_color(p.text)
-                .child(title),
-        )
-        .when_some(subtitle, |el, subtitle| {
-            el.child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(p.text_muted)
-                    .child(subtitle),
-            )
-        })
-        .into_any_element()
-}
-
-/// Section heading used inside pages.
-pub fn section_heading(title: impl Into<SharedString>, p: Palette) -> AnyElement {
-    div()
-        .text_size(px(15.))
-        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+        .text_size(px(26.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(relative(1.2))
         .text_color(p.text)
         .child(title.into())
         .into_any_element()
@@ -72,10 +48,11 @@ pub fn form_field(
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(px(6.))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(p.text_muted)
                 .child(label),
         )
@@ -83,7 +60,8 @@ pub fn form_field(
         .when_some(hint, |el, hint| {
             el.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
+                    .line_height(relative(1.45))
                     .text_color(p.text_faint)
                     .child(hint),
             )
@@ -91,23 +69,69 @@ pub fn form_field(
         .into_any_element()
 }
 
-/// Flat tonal notice banner.
+/// Settings row: label + optional description on the left, control on the right.
+pub fn setting_row(
+    label: impl Into<SharedString>,
+    hint: Option<SharedString>,
+    control: impl IntoElement,
+    p: Palette,
+) -> AnyElement {
+    let label: SharedString = label.into();
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_6()
+        .px_3()
+        .py(px(10.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .flex_1()
+                .min_w(px(0.))
+                .child(
+                    div()
+                        .text_size(px(13.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.text)
+                        .child(label),
+                )
+                .when_some(hint, |el, hint| {
+                    el.child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(relative(1.45))
+                            .text_color(p.text_muted)
+                            .child(hint),
+                    )
+                }),
+        )
+        .child(control)
+        .into_any_element()
+}
+
+/// Flat tinted notice banner (Notion callout-like).
 pub fn notice(message: impl Into<SharedString>, tone: Tone, p: Palette) -> AnyElement {
     let message: SharedString = message.into();
+    let color = tone.color(p);
     div()
         .w_full()
         .rounded(px(p.radius))
-        .bg(p.surface_alt)
+        .bg(tint(p.surface, color, 0.10))
         .px_4()
         .py_3()
-        .text_size(px(12.))
-        .text_color(tone.color(p))
+        .text_size(px(13.))
+        .line_height(relative(1.45))
+        .text_color(color)
         .child(message)
         .into_any_element()
 }
 
-/// Empty state block: title + hint.
-pub fn empty_state(
+/// Empty state block: icon tile + title + hint inside a tonal surface.
+pub fn empty_block(
+    icon_name: IconName,
     title: impl Into<SharedString>,
     hint: impl Into<SharedString>,
     p: Palette,
@@ -115,125 +139,110 @@ pub fn empty_state(
     let title: SharedString = title.into();
     let hint: SharedString = hint.into();
     div()
+        .w_full()
         .flex()
         .flex_col()
-        .gap_1()
-        .bg(p.surface)
-        .rounded(px(p.radius))
-        .p_5()
-        .child(div().text_size(px(14.)).text_color(p.text).child(title))
+        .items_center()
+        .gap_2()
+        .bg(p.canvas)
+        .rounded(px(p.radius + 4.0))
+        .px_6()
+        .py(px(32.))
+        .child(icon_tile(icon_name, 32., p.surface, p.text_faint))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(px(14.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.text)
+                .child(title),
+        )
+        .child(
+            div()
+                .max_w(px(380.))
+                .text_center()
+                .text_size(px(12.5))
+                .line_height(relative(1.5))
                 .text_color(p.text_muted)
                 .child(hint),
         )
         .into_any_element()
 }
 
-/// Small utility line of muted copy.
-pub fn hint_line(text: impl Into<SharedString>, p: Palette) -> AnyElement {
-    div()
-        .text_size(px(11.))
-        .text_color(p.text_faint)
-        .child(text.into())
-        .into_any_element()
-}
-
-/// Selectable tonal card used by format pickers.
-pub fn selectable_format_card(
-    id: &'static str,
-    selected: bool,
-    title: impl Into<SharedString>,
-    description: impl Into<SharedString>,
-    p: Palette,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let title: SharedString = title.into();
-    let description: SharedString = description.into();
-    let bg = if selected { p.selection } else { p.surface };
-    let dot = if selected { p.accent } else { p.surface_alt };
-    div()
-        .id(id)
-        .flex_1()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .p_4()
-        .rounded(px(p.radius))
-        .bg(bg)
-        .cursor_pointer()
-        .hover(move |s| s.bg(p.hover))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(div().size(px(8.)).rounded(px(4.)).bg(dot))
-                .child(
-                    div()
-                        .text_size(px(14.))
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child(title),
-                ),
-        )
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(p.text_muted)
-                .child(description),
-        )
-        .on_click(on_click)
-        .into_any_element()
-}
-
-/// Selectable theme chip.
-pub fn theme_chip(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    selected: bool,
-    p: Palette,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    toggle_button(id, label, selected, p, on_click)
-}
-
-/// Row inside a settings section with a trailing toggle.
-pub fn toggle_setting_row(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    value: bool,
-    on_label: &'static str,
-    off_label: &'static str,
-    p: Palette,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
+/// Soft tonal pill with a colored status dot (Notion select option look).
+pub fn status_pill(label: impl Into<SharedString>, color: Rgba, p: Palette) -> AnyElement {
     let label: SharedString = label.into();
     div()
         .flex()
         .items_center()
-        .justify_between()
-        .gap_4()
-        .px_4()
-        .py_3()
-        .rounded(px(p.radius))
-        .bg(p.surface)
-        .child(div().text_size(px(13.)).child(label))
-        .child(toggle_button(
-            id,
-            if value { on_label } else { off_label },
-            value,
-            p,
-            on_click,
-        ))
+        .gap(px(6.))
+        .px(px(8.))
+        .py(px(2.5))
+        .rounded(px(5.))
+        .bg(tint(p.surface, color, 0.14))
+        .text_color(color)
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .child(status_dot(color, 6.))
+        .child(label)
         .into_any_element()
 }
 
-/// Flat status label (Done / Failed / Cancelled).
-pub fn status_text(label: impl Into<SharedString>, color: Rgba) -> AnyElement {
+/// Clickable status pill used to change a chapter status inline.
+pub fn status_pill_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    color: Rgba,
+    active: bool,
+    p: Palette,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let label: SharedString = label.into();
+    let aria = label.clone();
+    let bg = if active {
+        tint(p.surface, color, 0.14)
+    } else {
+        p.surface
+    };
+    let hover_bg = if active { bg } else { p.hover };
+    let fg = if active { color } else { p.text_faint };
+    let dot = if active { color } else { p.selection };
     div()
-        .text_size(px(11.))
-        .text_color(color)
-        .child(label.into())
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .px(px(8.))
+        .py(px(3.))
+        .rounded(px(5.))
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover_bg))
+        .role(Role::Button)
+        .aria_label(aria)
+        .child(status_dot(dot, 6.))
+        .child(label)
+        .on_click(on_click)
+        .into_any_element()
+}
+
+/// Thin flat progress bar (`fraction` in `0.0..=1.0`).
+pub fn progress_bar(fraction: f32, p: Palette) -> AnyElement {
+    let fraction = fraction.clamp(0.0, 1.0);
+    div()
+        .w_full()
+        .h(px(6.))
+        .rounded(px(3.))
+        .bg(p.surface_alt)
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .w(relative(fraction))
+                .rounded(px(3.))
+                .bg(p.accent),
+        )
         .into_any_element()
 }

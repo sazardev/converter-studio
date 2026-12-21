@@ -2,7 +2,11 @@
 
 A fast, flat, native desktop app for [go-pretty-converter](https://github.com/sazardev/go-pretty-converter) — built with **Rust + GPUI Kit** for Linux, Windows, and macOS.
 
-Write MDX, shape a print-ready book, and export **PDF**, **EPUB 3**, and **Kindle (MOBI/AZW3)** through the lightning-fast Go engine, with a reactive UI, in-app editor, quality diagnostics, export history with versioned artifacts, and fully customizable app + document themes.
+A calm, minimal Notion/Zed-adapted writer workspace: create a book chapter by chapter from a
+collapsible drawer, write in a live block editor with `/` commands and automatic Markdown shortcuts,
+and export **PDF**, **EPUB 3**, and **Kindle (MOBI/AZW3)** through the lightning-fast Go engine —
+with quality diagnostics, export history with versioned artifacts, and fully customizable app +
+document themes.
 
 > Product name: **Converter Studio** · binary: `converter-studio` · app id: `dev.sazardev.converter-studio`
 
@@ -10,16 +14,22 @@ Write MDX, shape a print-ready book, and export **PDF**, **EPUB 3**, and **Kindl
 
 This repository contains the working foundation of the full product:
 
-- **GPUI desktop shell** (GPUI Kit 1.0.0, pinned): borderless flat design, `Paper` light and `Ink` dark themes, custom app-theme store with WCAG contrast checks, command shortcuts (`Ctrl/Cmd+S`).
+- **GPUI desktop shell** (GPUI Kit 1.0.0, pinned): minimal frameless layout with a collapsible workspace drawer (persisted), no persistent appbar, floating drawer/search controls and centered page surfaces; `Paper` light, `Ink` dark and a reserved **Omarchy** theme mode that inherits the live Omarchy desktop palette (adapted for light/dark with WCAG contrast and live change watching), custom app-theme store with WCAG contrast checks, command shortcuts (`Ctrl/Cmd+S`, `Ctrl/Cmd+Shift+P`).
 - **Bilingual UI** (`English` / `Español`) with a typed, compile-time checked catalog and instant switching.
 - **Projects**: open folders, scaffold new projects through the engine (`init --bare`), scan documents with engine-compatible ID/title fallbacks, create/save/delete (to `.pretty-converter/trash`) MDX files atomically.
-- **In-app MDX editor**: GPUI Kit Tree-sitter editor with syntax highlighting (Markdown/MDX, YAML, code grammars), line numbers, folding, find/replace, multi-cursor, IME, incremental dirty tracking, diagnostics via `analyze --json`.
+- **Custom file explorer & folder adoption**: flat modal with **Open / New / Import** tabs, typed path bar (`~` + Enter), Up/Home shortcuts, child-folder list with notebook badges and current-folder summary (notebook detection + bounded doc count). Import turns a folder of `.md`/`.mdx`/`.txt` documents into a notebook either **in place** (`source: .`, no files moved) or by **copying** them into a fresh sibling `<folder>-notebook` project. Available from Welcome Home and the workspace switcher/palette.
+- **Local memory & recovery**: session memory (`session.json`) reopens the last notebook, view, chapter, settings page and explorer folder on launch; pending edits are journaled to `.pretty-converter/drafts/` after 320 ms and auto-recovered with a visible notice if the app closes before saving. Switching notebooks flushes pending edits first.
+- **Workspace Doctor**: dedicated page that diagnoses engine availability, stale path overrides, missing recent notebooks, missing Omarchy/app theme, notebook config/source, empty notebooks, malformed frontmatter, invalid/duplicate document IDs and pending drafts, with per-finding **Adjust** and **Adjust all** safe fixes (create config/source dir, renumber IDs preserving content, clear overrides, clean recents, discard drafts, reset theme, redetect engine) and re-checks afterwards.
+- **Notebook & chapters**: drawer workspace switcher, workspace navigation, chapter page tree with `+` and status dots; compact **Notebook** page with book stats, thin progress line, chapter rows with tinted status pills (Draft / In progress / Done), reorder arrows and an inline template composer (Blank, Chapter, Essay, Study notes, Blog post, Tutorial — EN/ES).
+- **Live Notion-style block editor**: headings, paragraphs, bullet/numbered list items, quotes, fenced code blocks, tinted `<Warning>` / `<DeepDive>` / `<Axiom>` callouts and dividers are edited in place with rich typography — no Split/Preview modes, no raw source view and no formatting toolbar. The page title is the chapter title (a duplicate leading H1 is hidden but preserved), click-to-rename updates frontmatter + Markdown heading, and status/meta live as compact property rows. Type `/` for the filterable block menu (Text, Heading 1–3, Bullet, Numbered, Quote, Code, Callout, Divider), use Markdown shortcuts (`# `, `- `, `1. `, `> `, ` ``` `, `---`) and inline autoformat (`**bold**`, `*italic*`, `` `code` ``, `[label](url)`); hover any block for `+` / delete controls. Autosave (900 ms) and save-on-switch protect edits; diagnostics come from `analyze --json`.
+- **Command palette**: Zed/Notion-style overlay (`Ctrl/Cmd+Shift+P` or floating search icon) for navigation (including Doctor), new chapter/notebook, import folder, save/analyze, sidebar toggle, language/notebook switch, settings pages and selection formatting (Bold/Italic/Inline code). Enter runs the first match; Esc or backdrop closes.
+- **Focused settings pages**: dedicated sub-pages with their own compact navigation — General (language), Appearance (Paper/Ink/Omarchy/custom app themes, live Omarchy detection status + Reload theme, duplicate/delete), Editor (autosave, text size), Engine (engine/Chrome/Calibre paths, detection, status), History retention and About. App appearance lives only here.
+- **Minimal remaining pages**: Convert (compact format tiles, a theme row that jumps to document Themes, short options, collapsible engine output and compact outcomes), History (compact master-detail revision panel with collapsible warnings and artifact rows) and Themes (clean document-theme gallery).
 - **Conversion**: per-format engine orchestration (`build --format … --json`), live stage status + streamed logs, cancellation that kills the whole process tree, PDF quality audit warnings, theme picker, fast/network-fonts/AZW3 toggles.
 - **History**: SQLite (`.pretty-converter/history.sqlite`) with WAL, numeric revisions, content-addressed artifacts (`artifacts/<sha256>.<ext>`), config snapshots, source manifests, warnings, pin/delete, config restore, retention pruning (10/30/100).
 - **Engine bridge**: pinned `pretty-converter` sidecar (`v0.12.1`), no shell interpolation, no changes required in the core repo, contract tests against the real binary.
 - **Quality gates**: `rustfmt`, `clippy -D warnings`, unit tests, engine contract tests, `typos`, `cargo-deny`, `cargo-audit`, pre-commit and pre-push hooks, 3-OS CI, release workflow scaffold, tuned Cargo profiles.
-- **Atomic design + modular architecture**: `ui/{atoms,molecules,organisms}` and `app/{shell,welcome,documents,convert,history,themes,settings,actions}`; validated on real Linux/Wayland — see [`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md).
-
+- **Atomic design + modular architecture**: `ui/{atoms,molecules,organisms}` and `app/{shell,welcome,documents,notebook,editor,block_editor,palette,explorer,doctor,convert,history,themes,settings,actions}`; validated on real Linux/Wayland — see [`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md).
 The remaining full-product work is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md) — no feature is treated as "MVP throwaway"; milestones are build order.
 
 ## Requirements
@@ -69,12 +79,36 @@ PRETTY_CONVERTER_BIN=/path/to/pretty-converter cargo run -p cs-app
 
 ## Screenshots (real Linux build)
 
-| Welcome | Documents | Themes |
-| --- | --- | --- |
-| ![Welcome](docs/screenshots/welcome-light.png) | ![Documents](docs/screenshots/documents-light.png) | ![Themes](docs/screenshots/themes-light.png) |
+| Welcome | Custom explorer — New | Import folder — copy | Command palette |
+| --- | --- | --- | --- |
+| ![Welcome](docs/screenshots/welcome-light.png) | ![Explorer New](docs/screenshots/explorer-new-light.png) | ![Import folder](docs/screenshots/explorer-import-light.png) | ![Palette](docs/screenshots/palette-light.png) |
 
-More: `docs/screenshots/` (Convert, History, Settings, Ink dark theme in Spanish) and the full
-findings/fixes log in [`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md).
+| Notebook overview | Live block editor | Editor — Omarchy dark (ES) | Workspace Doctor |
+| --- | --- | --- | --- |
+| ![Notebook overview](docs/screenshots/overview-light.png) | ![Live editor](docs/screenshots/documents-light.png) | ![Editor dark ES](docs/screenshots/documents-dark-es.png) | ![Doctor](docs/screenshots/doctor-light.png) |
+
+| Convert | History | Themes (Paper) | Themes — Omarchy (ES) |
+| --- | --- | --- | --- |
+| ![Convert](docs/screenshots/convert-light.png) | ![History](docs/screenshots/history-light.png) | ![Themes](docs/screenshots/themes-light.png) | ![Themes dark](docs/screenshots/themes-dark-es.png) |
+
+| Settings (General) | Settings (Appearance) | Settings (Engine) | Omarchy — inherited dark |
+| --- | --- | --- | --- |
+| ![Settings](docs/screenshots/settings-light.png) | ![Appearance](docs/screenshots/settings-appearance-light.png) | ![Engine](docs/screenshots/settings-engine-light.png) | ![Omarchy dark](docs/screenshots/omarchy-dark.png) |
+
+More: `docs/screenshots/` (Omarchy light — Catppuccin Latte, dark Notebook/Overview ES, Editor settings and
+dark Appearance settings) and the full findings/fixes log in
+[`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md).
+
+## Documentation
+
+- [`SPEC.md`](SPEC.md) — functional/non-functional spec, data formats, engine CLI surface.
+- [`STACK.md`](STACK.md) — toolchains, crate boundaries, commands, CI, supply-chain, env vars.
+- [`DESIGN.md`](DESIGN.md) — visual language, tokens, atomic design, interaction and a11y rules.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — build order and remaining product work.
+- [`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md) — real Linux validation and screenshots.
+- [`docs/adr/`](docs/adr/README.md) — architecture decision records.
+- [`docs/AGENT_RAILS.md`](docs/AGENT_RAILS.md) — agent guardrails and agentic security model.
+- [`SECURITY.md`](SECURITY.md) — trust model, process boundary, supply chain, reporting.
 
 ## Architecture
 
@@ -82,20 +116,26 @@ findings/fixes log in [`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md).
 crates/
   cs-i18n/    Typed i18n catalog (en/es), locale detection, formatting helpers
   cs-domain/  Config model (preserves unknown YAML keys), frontmatter parser/updater,
-              project CRUD, atomic writes, SQLite history + content-addressed artifacts, settings
+              project CRUD/chapter moves, editable Markdown blocks (parse/serialize/autoformat),
+              templates, notebook stats, atomic writes, SQLite history + artifacts, settings,
+              local memory session, draft journal, folder adoption/import, workspace doctor checks/fixes
   cs-engine/  Sidecar discovery, process execution with streamed lines and process-tree cancel,
               typed JSON contracts, tolerant `check`/`theme list` parsers, builtin theme catalog
-  cs-ui/      Flat design tokens, Paper/Ink app themes, custom theme store, WCAG contrast checks
+  cs-ui/      Flat design tokens, Paper/Ink app themes, Omarchy colors.toml inheritance and
+              light/dark adaptation, custom theme store, WCAG contrast checks
   cs-app/
-    ui/       Atomic design system: atoms (buttons, inputs, icons), molecules (fields,
-              cards, notices, rows), organisms (sidebar, topbar, page surface)
-    app/      State/constructor, controller actions, shell template, and one module per page
-              (welcome, documents, convert, history, themes, settings)
-    theme.rs  AppTheme → GPUI Kit theme mapping
-    util.rs   Labels, local timestamps, OS open helper
+    ui/       Atomic design system: atoms (buttons, segmented options, switch, inputs, tiles),
+              molecules (page title, fields, settings rows, tinted notices, status pills, progress bar),
+              organisms (collapsible drawer, centered page surface)
+    app/      State/constructor, controller actions, shell template, and focused modules:
+              welcome, documents, notebook overview, live editor, block_editor entity,
+              command palette, custom explorer modal, workspace doctor, convert, history,
+              themes, settings sub-pages
+    theme.rs  AppTheme → GPUI Kit theme mapping + flat tint helpers
+    util.rs   Platform UI/mono font helpers, labels, local timestamps, OS open helper
 scripts/      Engine build, hooks
 .githooks/    pre-commit / pre-push
-docs/         Roadmap, design audit, screenshots
+docs/         Roadmap, design audit, ADRs, agent rails, screenshots
 ```
 
 ### Engine integration (core untouched)
@@ -118,7 +158,7 @@ Converter Studio treats `pretty-converter` as a pinned sidecar binary:
 
 ### Design system
 
-Strict flat language: **no shadows, no gradients, no decorative borders, no 3D**. Hierarchy comes from tonal surface steps, spacing, typography, and one accent. Keyboard focus uses an explicit accessible ring token; app themes are validated and checked for WCAG AA contrast on text surfaces (`AppTheme::contrast_issues`).
+Notion/Zed-adapted, strictly flat language: **no shadows, no gradients, no decorative borders, no 3D**. Content pages sit on the light `surface`, while the collapsible drawer and tonal blocks use `canvas`; soft tinted pills, callouts and selected rows are opaque blends derived from the active Paper/Ink palette. There is no persistent appbar — the content owns the screen, with only a floating drawer toggle and search/command trigger at the top-left. Linux uses Noto Sans for real regular/medium/semibold/bold/italic faces; macOS and Windows keep the system UI font. Keyboard focus uses an explicit accessible ring token; app themes are validated and checked for WCAG AA contrast on text surfaces (`AppTheme::contrast_issues`).
 
 ## Quality & supply chain
 

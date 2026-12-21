@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 
 use cs_domain::{DomainError, atomic_write};
 
+pub mod omarchy;
+
 /// Current theme file schema version.
 pub const THEME_SCHEMA_VERSION: u32 = 1;
 /// File extension for custom app themes.
@@ -149,6 +151,11 @@ impl AppTheme {
             "ink" => Some(Self::ink()),
             _ => None,
         }
+    }
+
+    /// Whether a theme id is reserved (builtin or the inherited Omarchy slot).
+    pub fn is_reserved_name(name: &str) -> bool {
+        matches!(name, "paper" | "ink" | omarchy::OMARCHY_THEME_NAME)
     }
 
     /// Validate identifiers and every color token.
@@ -393,6 +400,7 @@ impl ThemeStore {
             }
             if let Ok(raw) = std::fs::read_to_string(&path)
                 && let Ok(theme) = AppTheme::from_json(&raw)
+                && !AppTheme::is_reserved_name(&theme.name)
             {
                 themes.push(theme);
             }
@@ -401,15 +409,19 @@ impl ThemeStore {
         themes
     }
 
-    /// Every available theme: builtin first, then custom.
+    /// Every available theme: Paper, Ink, the live Omarchy slot, then custom.
     pub fn list_all(&self) -> Vec<AppTheme> {
         let mut all = AppTheme::builtin();
+        all.push(omarchy::current_app_theme());
         all.extend(self.list_custom());
         all
     }
 
     /// Resolve a theme id, falling back to `paper`.
     pub fn resolve(&self, name: &str) -> AppTheme {
+        if name == omarchy::OMARCHY_THEME_NAME {
+            return omarchy::current_app_theme();
+        }
         if let Some(theme) = AppTheme::builtin_by_name(name) {
             return theme;
         }
@@ -421,9 +433,9 @@ impl ThemeStore {
 
     /// Save a custom theme atomically.
     pub fn save_custom(&self, theme: &AppTheme) -> Result<PathBuf, ThemeError> {
-        if AppTheme::builtin_by_name(&theme.name).is_some() {
+        if AppTheme::is_reserved_name(&theme.name) {
             return Err(ThemeError::Invalid(format!(
-                "`{}` is a builtin theme name",
+                "`{}` is a reserved theme name",
                 theme.name
             )));
         }
@@ -492,7 +504,11 @@ mod tests {
 
     #[test]
     fn builtins_are_valid_and_accessible() {
-        for theme in AppTheme::builtin() {
+        let mut themes = AppTheme::builtin();
+        let omarchy = omarchy::current_app_theme();
+        assert_eq!(omarchy.name, omarchy::OMARCHY_THEME_NAME);
+        themes.push(omarchy);
+        for theme in themes {
             theme.validate().unwrap();
             let issues = theme.contrast_issues();
             assert!(
@@ -501,6 +517,7 @@ mod tests {
                 theme.name
             );
         }
+        assert!(AppTheme::is_reserved_name("omarchy"));
     }
 
     #[test]
@@ -539,8 +556,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ThemeStore::new(dir.path().join("themes"));
         let all = store.list_all();
-        assert_eq!(all.len(), 2);
+        assert_eq!(all.len(), 3);
         assert_eq!(store.resolve("ink").name, "ink");
+        assert_eq!(store.resolve("omarchy").name, "omarchy");
         assert_eq!(store.resolve("unknown").name, "paper");
 
         let mut custom = AppTheme::paper();
@@ -552,8 +570,11 @@ mod tests {
         let loaded = store.resolve("sunset");
         assert_eq!(loaded, custom);
 
-        // Builtin names cannot be shadowed.
+        // Builtin and reserved names cannot be shadowed.
         assert!(store.save_custom(&AppTheme::paper()).is_err());
+        let mut reserved = AppTheme::paper();
+        reserved.name = "omarchy".to_owned();
+        assert!(store.save_custom(&reserved).is_err());
 
         let exported = dir.path().join("exported.theme.json");
         store.export("sunset", &exported).unwrap();

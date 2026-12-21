@@ -1,24 +1,66 @@
 //! Controller actions: project, editor, conversion, history, themes, settings.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use super::{ConvertUi, DiagnosticsState, EngineInfo, OutcomeUi, SettingToggle, StudioApp, View};
-use crate::theme::apply_kit_theme;
+use super::block_editor::{BlockEditor, BlockEditorEvent};
+use super::explorer::{ExplorerListing, ExplorerMode, ImportMode, list_directory};
+use super::palette::PaletteCommand;
+use super::{
+    DiagnosticsState, EngineInfo, MAX_EDITOR_FONT, MIN_EDITOR_FONT, OmarchyInfo, OutcomeUi,
+    SettingToggle, SettingsPage, StudioApp, View, omarchy_signature,
+};
+use crate::theme::{Palette, apply_kit_theme};
 use crate::util::{format_label, non_empty, open_in_os};
 use cs_domain::DomainError;
-use cs_domain::frontmatter::DocumentEntry;
+use cs_domain::adopt::{adopt_folder, import_into_new_project};
+use cs_domain::blocks::InlineToggle;
+use cs_domain::doctor::{DoctorOptions, FixId, diagnose};
+use cs_domain::drafts::DraftStore;
+use cs_domain::frontmatter::{
+    DocumentEntry, Frontmatter, compose_document, editable_source, render_frontmatter,
+};
 use cs_domain::history::{
     HistoryStore, HistoryWarning, NewArtifact, NewRevision, Revision, RevisionStatus,
     source_manifest,
 };
-use cs_domain::project::Project;
+use cs_domain::memory::Session;
+use cs_domain::notebook::{ChapterStatus, NotebookStats, notebook_stats};
+use cs_domain::project::{Project, slugify};
+use cs_domain::templates::TemplateKind;
 use cs_engine::themes::builtin_themes;
 use cs_engine::{CancelFlag, ConvertEvent, ConvertRequest, Engine, Format, StreamKind, ThemeList};
 use cs_i18n::{Key, Locale, format_duration, t, t_args};
-use cs_ui::AppTheme;
-use gpui_kit::component::input::{EditorState, InputEvent};
+use cs_ui::omarchy::OmarchyTheme;
+use cs_ui::{AppTheme, ThemeStore};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Window};
+
+struct OpenedProject {
+    project: Project,
+    docs: Vec<DocumentEntry>,
+    document: Option<(PathBuf, String, bool)>,
+    view: String,
+    settings_page: String,
+    show_overview: bool,
+    used_restore: bool,
+}
+
+fn same_canonical(saved: &Path, canonical: &Path) -> bool {
+    saved == canonical || std::fs::canonicalize(saved).is_ok_and(|path| path == canonical)
+}
+
+fn relative_slash_path(root: &Path, path: &Path) -> String {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    relative
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
 
 impl StudioApp {
     pub(super) fn refresh_engine(&mut self, cx: &mut Context<Self>) {
@@ -55,6 +97,9 @@ impl StudioApp {
                         };
                     },
                 }
+                if this.view == View::Doctor && !this.doctor_running {
+                    this.run_doctor(cx);
+                }
                 cx.notify();
             });
         }));
@@ -76,33 +121,174 @@ impl StudioApp {
         if self.view == view {
             return;
         }
+        if self.view == View::Documents && self.dirty && self.editor.is_some() {
+            self.save_document_now(cx);
+        }
         self.view = view;
         self.error = None;
         self.confirm_delete_doc = false;
-        if view == View::History {
-            self.refresh_history(cx);
+        match view {
+            View::History => self.refresh_history(cx),
+            View::Themes => self.load_engine_themes(cx),
+            View::Doctor => {
+                self.doctor_note = None;
+                self.doctor_error = None;
+                self.doctor_ran = false;
+                self.doctor_findings.clear();
+                self.run_doctor(cx);
+            },
+            _ => {},
         }
-        if view == View::Themes {
-            self.load_engine_themes(cx);
+        self.persist_session();
+        cx.notify();
+    }
+
+    pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project.is_none() {
+            return;
+        }
+        self.palette_open = true;
+        self.error = None;
+        self.confirm_delete_doc = false;
+        let placeholder = t(self.locale, Key::CommandPalettePlaceholder);
+        self.palette_query.update(cx, |state, cx| {
+            state.set_value("", window, cx);
+            state.set_placeholder(placeholder, window, cx);
+            state.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub(super) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette_open = false;
+        window.blur(cx);
+        cx.notify();
+    }
+
+    pub(super) fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette_open {
+            self.close_palette(window, cx);
+        } else {
+            self.open_palette(window, cx);
+        }
+    }
+
+    pub(super) fn run_palette_command(
+        &mut self,
+        command: PaletteCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.palette_open = false;
+        window.blur(cx);
+        match command {
+            PaletteCommand::Overview => self.open_notebook_overview(window, cx),
+            PaletteCommand::NewChapter => self.open_new_chapter(window, cx),
+            PaletteCommand::Convert => {
+                window.blur(cx);
+                self.set_view(View::Convert, cx);
+            },
+            PaletteCommand::History => {
+                window.blur(cx);
+                self.set_view(View::History, cx);
+            },
+            PaletteCommand::Themes => {
+                window.blur(cx);
+                self.set_view(View::Themes, cx);
+            },
+            PaletteCommand::Doctor => {
+                window.blur(cx);
+                self.set_view(View::Doctor, cx);
+            },
+            PaletteCommand::Settings => {
+                let page = self.settings_page;
+                self.open_settings_page(page, window, cx);
+            },
+            PaletteCommand::Appearance => {
+                self.open_settings_page(SettingsPage::Appearance, window, cx);
+            },
+            PaletteCommand::Engine => {
+                self.open_settings_page(SettingsPage::Engine, window, cx);
+            },
+            PaletteCommand::ToggleSidebar => {
+                self.toggle_sidebar(cx);
+            },
+            PaletteCommand::Save => self.save_document_now(cx),
+            PaletteCommand::Analyze => self.analyze_documents(cx),
+            PaletteCommand::Bold => {
+                self.toggle_inline_format(InlineToggle::Bold, cx);
+                if let Some(editor) = self.editor.clone() {
+                    editor.update(cx, |editor, cx| editor.focus_active(window, cx));
+                }
+            },
+            PaletteCommand::Italic => {
+                self.toggle_inline_format(InlineToggle::Italic, cx);
+                if let Some(editor) = self.editor.clone() {
+                    editor.update(cx, |editor, cx| editor.focus_active(window, cx));
+                }
+            },
+            PaletteCommand::InlineCode => {
+                self.toggle_inline_format(InlineToggle::Code, cx);
+                if let Some(editor) = self.editor.clone() {
+                    editor.update(cx, |editor, cx| editor.focus_active(window, cx));
+                }
+            },
+            PaletteCommand::SwitchNotebook => {
+                self.open_explorer(ExplorerMode::Open, window, cx);
+            },
+            PaletteCommand::NewNotebook => {
+                self.open_explorer(ExplorerMode::New, window, cx);
+            },
+            PaletteCommand::ImportFolder => {
+                self.open_explorer(ExplorerMode::Import, window, cx);
+            },
+            PaletteCommand::SwitchLanguage => {
+                let next = if self.locale == Locale::En {
+                    Locale::Es
+                } else {
+                    Locale::En
+                };
+                self.set_language(next, window, cx);
+            },
         }
         cx.notify();
     }
 
-    pub(super) fn change_project(&mut self, cx: &mut Context<Self>) {
-        self.project = None;
-        self.documents.clear();
-        self.selected_doc = None;
-        self.editor = None;
-        self.subscriptions.clear();
-        self.dirty = false;
-        self.history.clear();
-        self.selected_revision = None;
-        self.diagnostics = DiagnosticsState::Hidden;
+    pub(super) fn open_settings_page(
+        &mut self,
+        page: SettingsPage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.blur(cx);
+        self.view = View::Settings;
+        self.settings_page = page;
         self.error = None;
-        self.status.clear();
-        self.view = View::Documents;
-        self.convert = ConvertUi::default();
+        self.confirm_delete_doc = false;
+        self.persist_session();
         cx.notify();
+    }
+
+    pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.settings.sidebar_collapsed = !self.settings.sidebar_collapsed;
+        let _ = self.settings.save();
+        cx.notify();
+    }
+
+    pub(super) fn persist_session(&mut self) {
+        let root = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf());
+        self.session.last_project = root.clone();
+        self.session.last_document = match (&root, &self.selected_doc) {
+            (Some(root), Some(document)) => Some(relative_slash_path(root, document)),
+            _ => None,
+        };
+        self.session.last_view = self.view.session_id().to_owned();
+        self.session.last_settings_page = self.settings_page.session_id().to_owned();
+        self.session.show_overview = self.view == View::Documents && self.show_book_overview;
+        let _ = self.session.save();
     }
 
     pub(super) fn open_project(
@@ -118,52 +304,157 @@ impl StudioApp {
             return;
         }
         let root = PathBuf::from(trimmed);
+        window.blur(cx);
+        if self.dirty
+            && self.editor.is_some()
+            && let (Some(project), Some(path)) = (self.project.clone(), self.selected_doc.clone())
+            && let Some(source) = self.current_source(cx)
+        {
+            let draft_root = project.root().to_path_buf();
+            cx.spawn(async move |_this, cx| {
+                cx.background_spawn(async move {
+                    if project.write_document(&path, &source).is_ok() {
+                        let _ = DraftStore::for_project(&draft_root).remove(&draft_root, &path);
+                    }
+                })
+                .await;
+            })
+            .detach();
+            self.dirty = false;
+        }
         self.busy = true;
         self.error = None;
         self.status = t(self.locale, Key::CommonLoading).to_owned();
         cx.notify();
 
+        let restore = self.restore.clone();
         self._open_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
                     let project = Project::open(&root)?;
                     let docs = project.list_documents()?;
-                    let first = match docs.first() {
-                        Some(doc) => Some((doc.path.clone(), project.read_document(&doc.path)?)),
-                        None => None,
+                    let matching = restore.as_ref().filter(|session: &&Session| {
+                        session
+                            .last_project
+                            .as_ref()
+                            .is_some_and(|saved| same_canonical(saved, project.root()))
+                    });
+                    let mut view = "documents".to_owned();
+                    let mut settings_page = String::new();
+                    let mut show_overview = false;
+                    let mut target = None;
+                    if let Some(session) = matching {
+                        if !session.last_view.is_empty() {
+                            view = session.last_view.clone();
+                        }
+                        settings_page = session.last_settings_page.clone();
+                        show_overview = session.show_overview;
+                        target = session.last_document.as_ref().and_then(|saved| {
+                            docs.iter()
+                                .find(|doc| {
+                                    relative_slash_path(project.root(), &doc.path) == *saved
+                                })
+                                .map(|doc| doc.path.clone())
+                        });
+                    }
+                    if target.is_none() {
+                        target = docs.first().map(|doc| doc.path.clone());
+                    }
+                    let document = if let Some(path) = target {
+                        let disk = project.read_document(&path)?;
+                        let draft = DraftStore::for_project(project.root())
+                            .read(project.root(), &path)
+                            .ok()
+                            .flatten();
+                        match draft {
+                            Some(draft) if draft.content != disk => {
+                                Some((path, draft.content, true))
+                            },
+                            _ => Some((path, disk, false)),
+                        }
+                    } else {
+                        None
                     };
-                    Ok::<_, DomainError>((project, docs, first))
+                    Ok::<_, DomainError>(OpenedProject {
+                        project,
+                        docs,
+                        document,
+                        view,
+                        settings_page,
+                        show_overview,
+                        used_restore: matching.is_some(),
+                    })
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match result {
-                    Ok((project, docs, first)) => {
-                        this.settings.touch_recent(project.root());
+                    Ok(opened) => {
+                        this.restore = None;
+                        this.settings.touch_recent(opened.project.root());
                         let _ = this.settings.save();
-                        let theme = project.config().theme.clone();
+                        let theme = opened.project.config().theme.clone();
                         if !theme.is_empty() {
                             this.convert.theme = theme;
                         }
-                        let output = project.config().output.clone();
+                        let output = opened.project.config().output.clone();
                         this.output_input.update(cx, |state, cx| {
                             state.set_value(output, window, cx);
                         });
-                        this.project = Some(project);
-                        this.documents = docs;
-                        this.view = View::Documents;
+                        this.project = Some(opened.project);
+                        this.documents = opened.docs;
                         this.status.clear();
+                        this.error = None;
                         this.history.clear();
                         this.selected_revision = None;
                         this.confirm_delete_doc = false;
-                        if let Some((path, content)) = first {
+                        this.diagnostics = DiagnosticsState::Hidden;
+                        this.editor = None;
+                        this.subscriptions.clear();
+                        this.dirty = false;
+                        this.draft_recovered = false;
+                        this.selected_doc = None;
+                        this.show_book_overview = false;
+                        this.doc_meta = None;
+                        this.doc_header.clear();
+                        this.editor_words = 0;
+                        this.edit_generation = 0;
+                        this.renaming_chapter = false;
+                        if let Some((path, content, recovered)) = opened.document {
                             this.mount_editor(window, cx, path, &content);
+                            if recovered {
+                                this.dirty = true;
+                                this.draft_recovered = true;
+                            }
                         } else {
-                            this.selected_doc = None;
-                            this.editor = None;
-                            this.subscriptions.clear();
-                            this.dirty = false;
+                            this.show_book_overview = true;
                         }
+                        if opened.used_restore {
+                            let view = View::from_session(&opened.view);
+                            this.view = view;
+                            if view == View::Documents && opened.show_overview {
+                                this.show_book_overview = true;
+                            }
+                            if view == View::Settings {
+                                this.settings_page =
+                                    SettingsPage::from_session(&opened.settings_page);
+                            }
+                        } else {
+                            this.view = View::Documents;
+                        }
+                        match this.view {
+                            View::History => this.refresh_history(cx),
+                            View::Themes => this.load_engine_themes(cx),
+                            View::Doctor => {
+                                this.doctor_note = None;
+                                this.doctor_error = None;
+                                this.doctor_ran = false;
+                                this.doctor_findings.clear();
+                                this.run_doctor(cx);
+                            },
+                            _ => {},
+                        }
+                        this.persist_session();
                     },
                     Err(err) => {
                         this.error =
@@ -183,30 +474,202 @@ impl StudioApp {
         path: PathBuf,
         content: &str,
     ) {
+        window.blur(cx);
+        let (meta, header, body) = match editable_source(content) {
+            Ok(source) => (source.frontmatter, source.header, source.body),
+            Err(_) => (None, String::new(), content.to_owned()),
+        };
+        let palette = Palette::from_theme(&self.theme);
+        let locale = self.locale;
+        let font_size = self.editor_font_size();
+        let chapter_title = meta
+            .as_ref()
+            .map(|meta| meta.title.clone())
+            .filter(|title| !title.trim().is_empty());
         let editor = cx.new(|cx| {
-            EditorState::new(window, cx)
-                .language("markdown")
-                .line_number(self.settings.line_numbers)
-                .folding(self.settings.folding)
-                .default_value(content.to_owned())
+            BlockEditor::new(
+                window,
+                cx,
+                &body,
+                chapter_title.as_deref(),
+                palette,
+                locale,
+                font_size,
+            )
         });
-        let sub = cx.subscribe_in(
+        let sub = cx.subscribe(
             &editor,
-            window,
-            |this: &mut Self, _editor, event: &InputEvent, _window, cx| {
-                if matches!(event, InputEvent::Change) && !this.dirty {
-                    this.dirty = true;
-                    cx.notify();
-                }
+            |this: &mut Self, _editor, event: &BlockEditorEvent, cx| {
+                let BlockEditorEvent::Changed { words } = event;
+                this.on_editor_changed(*words, cx);
             },
         );
         self.subscriptions.clear();
         self.subscriptions.push(sub);
+        self.show_book_overview = false;
         self.selected_doc = Some(path);
+        let words = editor.read(cx).word_count();
         self.editor = Some(editor);
         self.dirty = false;
+        self.draft_recovered = false;
         self.confirm_delete_doc = false;
         self.diagnostics = DiagnosticsState::Hidden;
+        self.doc_meta = meta;
+        self.doc_header = header;
+        self.editor_words = words;
+        self.edit_generation = 0;
+        self.renaming_chapter = false;
+    }
+
+    fn editor_font_size(&self) -> f32 {
+        self.settings
+            .editor_font_size
+            .clamp(MIN_EDITOR_FONT, MAX_EDITOR_FONT) as f32
+    }
+
+    pub(super) fn selected_entry(&self) -> Option<&DocumentEntry> {
+        let selected = self.selected_doc.as_ref()?;
+        self.documents.iter().find(|doc| &doc.path == selected)
+    }
+
+    pub(super) fn selected_title(&self) -> Option<String> {
+        if let Some(meta) = &self.doc_meta
+            && !meta.title.trim().is_empty()
+        {
+            return Some(meta.title.clone());
+        }
+        let entry = self.selected_entry()?;
+        if entry.title.trim().is_empty() {
+            Some(entry.file_name.clone())
+        } else {
+            Some(entry.title.clone())
+        }
+    }
+
+    pub(super) fn selected_status(&self) -> ChapterStatus {
+        let raw = self
+            .doc_meta
+            .as_ref()
+            .map(|meta| meta.status.as_str())
+            .or_else(|| self.selected_entry().map(|entry| entry.status.as_str()))
+            .unwrap_or_default();
+        ChapterStatus::from_raw(raw)
+    }
+
+    pub(super) fn notebook_stats(&self) -> NotebookStats {
+        notebook_stats(&self.documents)
+    }
+
+    pub(super) fn current_body(&self, cx: &Context<Self>) -> Option<String> {
+        self.editor
+            .as_ref()
+            .map(|editor| editor.read(cx).body_markdown())
+    }
+
+    pub(super) fn current_source(&self, cx: &Context<Self>) -> Option<String> {
+        let body = self.current_body(cx)?;
+        Some(compose_document(&self.doc_header, &body))
+    }
+
+    fn ensure_meta(&mut self) {
+        if self.doc_meta.is_some() {
+            return;
+        }
+        let Some(entry) = self.selected_entry().cloned() else {
+            return;
+        };
+        let status = if entry.status.trim().is_empty() {
+            "Draft".to_owned()
+        } else {
+            entry.status
+        };
+        self.doc_meta = Some(Frontmatter {
+            id: entry.id,
+            title: entry.title,
+            status,
+            ..Frontmatter::default()
+        });
+    }
+
+    fn refresh_header(&mut self) {
+        if let Some(meta) = &self.doc_meta
+            && let Ok(header) = render_frontmatter(meta)
+        {
+            self.doc_header = header;
+        }
+    }
+
+    pub(super) fn on_editor_changed(&mut self, words: usize, cx: &mut Context<Self>) {
+        self.editor_words = words;
+        self.dirty = true;
+        self.edit_generation = self.edit_generation.wrapping_add(1);
+        let generation = self.edit_generation;
+        let draft_path = self.selected_doc.clone();
+        self._draft_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(320))
+                .await;
+            let payload = this.update(cx, |this, cx| {
+                if this.edit_generation != generation
+                    || !this.dirty
+                    || this.selected_doc != draft_path
+                {
+                    return None;
+                }
+                let project = this.project.clone()?;
+                let path = this.selected_doc.clone()?;
+                let source = this.current_source(cx)?;
+                Some((project.root().to_path_buf(), path, source))
+            });
+            let Ok(Some((root, path, source))) = payload else {
+                return;
+            };
+            let _ = cx
+                .background_spawn(async move {
+                    let store = DraftStore::for_project(&root);
+                    let _ = store.write(&root, &path, &source);
+                })
+                .await;
+        }));
+        if self.settings.autosave {
+            let path = self.selected_doc.clone();
+            self._autosave_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(900))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.dirty
+                        && this.edit_generation == generation
+                        && this.editor.is_some()
+                        && this.selected_doc == path
+                    {
+                        this.save_document_now(cx);
+                    }
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn open_notebook_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.blur(cx);
+        if self.dirty && self.selected_doc.is_some() && self.editor.is_some() {
+            self.save_document_now(cx);
+        }
+        self.view = View::Documents;
+        self.show_book_overview = true;
+        self.error = None;
+        self.confirm_delete_doc = false;
+        self.renaming_chapter = false;
+        self.persist_session();
+        cx.notify();
+    }
+
+    pub(super) fn open_new_chapter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_notebook_overview(window, cx);
+        self.new_title_input
+            .update(cx, |state, cx| state.focus(window, cx));
+        cx.notify();
     }
 
     pub(super) fn select_document(
@@ -216,32 +679,61 @@ impl StudioApp {
         cx: &mut Context<Self>,
     ) {
         if self.selected_doc.as_ref() == Some(&path) && self.editor.is_some() {
-            return;
-        }
-        if self.dirty {
-            self.error = Some(t(self.locale, Key::DocumentsUnsaved).to_owned());
+            window.blur(cx);
+            self.view = View::Documents;
+            self.show_book_overview = false;
+            self.error = None;
+            self.persist_session();
             cx.notify();
             return;
         }
+        window.blur(cx);
         let Some(project) = self.project.clone() else {
             return;
+        };
+        let pending_save = if self.dirty {
+            self.selected_doc.clone().zip(self.current_source(cx))
+        } else {
+            None
         };
         self.error = None;
         self._side_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    let content = project.read_document(&path)?;
-                    Ok::<(PathBuf, String), DomainError>((path, content))
+                    let store = DraftStore::for_project(project.root());
+                    if let Some((current_path, source)) = pending_save {
+                        project.write_document(&current_path, &source)?;
+                        let _ = store.remove(project.root(), &current_path);
+                    }
+                    let disk = project.read_document(&path)?;
+                    let (content, recovered) =
+                        match store.read(project.root(), &path).ok().flatten() {
+                            Some(draft) if draft.content != disk => (draft.content, true),
+                            _ => (disk, false),
+                        };
+                    let docs = project.list_documents()?;
+                    Ok::<(Vec<DocumentEntry>, PathBuf, String, bool), DomainError>((
+                        docs, path, content, recovered,
+                    ))
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match result {
-                    Ok((path, content)) => this.mount_editor(window, cx, path, &content),
+                    Ok((docs, path, content, recovered)) => {
+                        this.documents = docs;
+                        this.view = View::Documents;
+                        this.mount_editor(window, cx, path, &content);
+                        if recovered {
+                            this.dirty = true;
+                            this.draft_recovered = true;
+                        }
+                        this.persist_session();
+                    },
                     Err(err) => {
                         this.error = Some(format!(
                             "{}: {err}",
                             t(this.locale, Key::DocumentsMissingFile)
-                        ))
+                        ));
                     },
                 }
                 cx.notify();
@@ -249,21 +741,34 @@ impl StudioApp {
         }));
     }
 
-    pub(super) fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_chapter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.project.clone() else {
             return;
         };
-        if self.dirty {
-            self.error = Some(t(self.locale, Key::DocumentsUnsaved).to_owned());
-            cx.notify();
-            return;
-        }
-        let title = self.new_title_input.read(cx).value().to_string();
+        let typed = self.new_title_input.read(cx).value().trim().to_owned();
+        let template = self.template;
+        let locale = self.locale;
+        let pending_save = if self.dirty {
+            self.selected_doc.clone().zip(self.current_source(cx))
+        } else {
+            None
+        };
         self.error = None;
         self._side_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    let created = project.create_document(&title)?;
+                    if let Some((current_path, source)) = pending_save {
+                        project.write_document(&current_path, &source)?;
+                        let _ = DraftStore::for_project(project.root())
+                            .remove(project.root(), &current_path);
+                    }
+                    let title = if typed.is_empty() {
+                        let number = project.next_id()?.major.to_string();
+                        t_args(locale, Key::ChapterDefaultTitle, &[("number", &number)])
+                    } else {
+                        typed
+                    };
+                    let created = project.create_chapter(&title, template, locale)?;
                     let content = project.read_document(&created.path)?;
                     let docs = project.list_documents()?;
                     Ok::<(Vec<DocumentEntry>, PathBuf, String), DomainError>((
@@ -277,9 +782,122 @@ impl StudioApp {
                 match result {
                     Ok((docs, path, content)) => {
                         this.documents = docs;
+                        this.view = View::Documents;
                         this.new_title_input
                             .update(cx, |state, cx| state.set_value("", window, cx));
                         this.mount_editor(window, cx, path, &content);
+                        this.persist_session();
+                    },
+                    Err(err) => this.error = Some(err.to_string()),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn start_rename_chapter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(title) = self.selected_title() else {
+            return;
+        };
+        self.renaming_chapter = true;
+        self.rename_title_input.update(cx, |state, cx| {
+            state.set_value(title, window, cx);
+            state.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub(super) fn cancel_rename_chapter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.blur(cx);
+        self.renaming_chapter = false;
+        cx.notify();
+    }
+
+    pub(super) fn apply_rename_chapter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.renaming_chapter {
+            return;
+        }
+        let new_title = self.rename_title_input.read(cx).value().trim().to_owned();
+        if new_title.is_empty() {
+            return;
+        }
+        let old_title = self.selected_title().unwrap_or_default();
+        if new_title != old_title {
+            self.ensure_meta();
+            if let Some(meta) = &mut self.doc_meta {
+                meta.title.clone_from(&new_title);
+            }
+            self.refresh_header();
+            if let Some(editor) = self.editor.clone() {
+                editor.update(cx, |editor, cx| {
+                    editor.rename_heading(&old_title, &new_title, window, cx);
+                });
+                self.editor_words = editor.read(cx).word_count();
+            }
+        }
+        window.blur(cx);
+        self.renaming_chapter = false;
+        self.save_document_now(cx);
+    }
+
+    pub(super) fn set_chapter_status(&mut self, status: ChapterStatus, cx: &mut Context<Self>) {
+        self.ensure_meta();
+        if let Some(meta) = &mut self.doc_meta {
+            meta.status = status.canonical().to_owned();
+        }
+        self.refresh_header();
+        self.save_document_now(cx);
+    }
+
+    pub(super) fn move_chapter(&mut self, delta: i32, cx: &mut Context<Self>) {
+        if let Some(path) = self.selected_doc.clone() {
+            self.move_chapter_path(path, delta, cx);
+        }
+    }
+
+    pub(super) fn move_chapter_path(&mut self, path: PathBuf, delta: i32, cx: &mut Context<Self>) {
+        let Some(project) = self.project.clone() else {
+            return;
+        };
+        let pending_save = if self.dirty {
+            self.selected_doc.clone().zip(self.current_source(cx))
+        } else {
+            None
+        };
+        let generation = self.edit_generation;
+        self.error = None;
+        let task_path = path.clone();
+        self._side_task = Some(cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    if let Some((current_path, source)) = pending_save {
+                        project.write_document(&current_path, &source)?;
+                    }
+                    project.move_document(&task_path, delta)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(docs) => {
+                        this.documents = docs;
+                        if this.selected_doc.as_ref() == Some(&path) {
+                            if this.edit_generation == generation {
+                                this.dirty = false;
+                            }
+                            if let Some(new_id) = this
+                                .documents
+                                .iter()
+                                .find(|doc| doc.path == path)
+                                .map(|doc| doc.id.clone())
+                            {
+                                this.ensure_meta();
+                                if let Some(meta) = &mut this.doc_meta {
+                                    meta.id = new_id;
+                                }
+                                this.refresh_header();
+                            }
+                        }
+                        this.status = t(this.locale, Key::DocumentsSaved).to_owned();
                     },
                     Err(err) => this.error = Some(err.to_string()),
                 }
@@ -306,6 +924,7 @@ impl StudioApp {
             let result = cx
                 .background_spawn(async move {
                     project.delete_document(&path)?;
+                    let _ = DraftStore::for_project(project.root()).remove(project.root(), &path);
                     let docs = project.list_documents()?;
                     let first = match docs.first() {
                         Some(doc) => Some((doc.path.clone(), project.read_document(&doc.path)?)),
@@ -323,11 +942,17 @@ impl StudioApp {
                         if let Some((path, content)) = first {
                             this.mount_editor(window, cx, path, &content);
                         } else {
+                            this.show_book_overview = true;
                             this.selected_doc = None;
                             this.editor = None;
                             this.subscriptions.clear();
                             this.dirty = false;
+                            this.doc_meta = None;
+                            this.doc_header.clear();
+                            this.editor_words = 0;
+                            this.renaming_chapter = false;
                         }
+                        this.persist_session();
                     },
                     Err(err) => this.error = Some(err.to_string()),
                 }
@@ -336,7 +961,11 @@ impl StudioApp {
         }));
     }
 
-    pub(super) fn save_document(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn save_document(&mut self, _window: &Window, cx: &mut Context<Self>) {
+        self.save_document_now(cx);
+    }
+
+    pub(super) fn save_document_now(&mut self, cx: &mut Context<Self>) {
         let (Some(project), Some(path), Some(editor)) = (
             self.project.clone(),
             self.selected_doc.clone(),
@@ -344,21 +973,131 @@ impl StudioApp {
         ) else {
             return;
         };
-        let text = editor.read(cx).value().to_string();
-        let locale = self.locale;
+        let body = editor.read(cx).body_markdown();
+        let source = compose_document(&self.doc_header, &body);
+        let generation = self.edit_generation;
+        let root = project.root().to_path_buf();
         self.error = None;
-        self.status = t(locale, Key::DocumentsSaving).to_owned();
+        self.status = t(self.locale, Key::DocumentsSaving).to_owned();
         cx.notify();
-        let _ = window;
-        self._side_task = Some(cx.spawn(async move |this, cx| {
+        self._save_task = Some(cx.spawn(async move |this, cx| {
+            let task_path = path.clone();
             let result = cx
-                .background_spawn(async move { project.write_document(&path, &text) })
+                .background_spawn(async move {
+                    project.write_document(&task_path, &source)?;
+                    let docs = project.list_documents()?;
+                    Ok::<_, DomainError>(docs)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match result {
-                    Ok(()) => {
-                        this.dirty = false;
+                    Ok(docs) => {
+                        this.documents = docs;
+                        if this.selected_doc.as_ref() == Some(&path)
+                            && this.edit_generation == generation
+                        {
+                            this.dirty = false;
+                            this.draft_recovered = false;
+                            this._draft_task = None;
+                            let draft_path = path.clone();
+                            let draft_root = root.clone();
+                            this._draft_task = Some(cx.spawn(async move |_this, cx| {
+                                cx.background_spawn(async move {
+                                    let _ = DraftStore::for_project(&draft_root)
+                                        .remove(&draft_root, &draft_path);
+                                })
+                                .await;
+                            }));
+                        }
                         this.status = t(this.locale, Key::DocumentsSaved).to_owned();
+                    },
+                    Err(err) => {
+                        this.status.clear();
+                        this.error = Some(format!(
+                            "{}: {err}",
+                            t(this.locale, Key::DocumentsSaveError)
+                        ));
+                    },
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn toggle_inline_format(&mut self, toggle: InlineToggle, cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor.clone() {
+            editor.update(cx, |editor, cx| {
+                editor.toggle_inline_format(toggle, cx);
+            });
+        }
+    }
+
+    pub(super) fn adjust_editor_font(&mut self, delta: i32, cx: &mut Context<Self>) {
+        let current = i32::try_from(self.settings.editor_font_size).unwrap_or(17);
+        let min = i32::try_from(MIN_EDITOR_FONT).unwrap_or(13);
+        let max = i32::try_from(MAX_EDITOR_FONT).unwrap_or(24);
+        let next = (current + delta).clamp(min, max);
+        self.settings.editor_font_size = u32::try_from(next).unwrap_or(17);
+        let _ = self.settings.save();
+        let size = self.editor_font_size();
+        if let Some(editor) = self.editor.clone() {
+            editor.update(cx, |editor, cx| editor.set_font_size(size, cx));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn set_template(&mut self, template: TemplateKind, cx: &mut Context<Self>) {
+        self.template = template;
+        cx.notify();
+    }
+
+    pub(super) fn publish_document(&mut self, cx: &mut Context<Self>) {
+        let Some(project) = self.project.clone() else {
+            return;
+        };
+        if !self.dirty || self.editor.is_none() {
+            self.set_view(View::Convert, cx);
+            return;
+        }
+        let (Some(path), Some(editor)) = (self.selected_doc.clone(), self.editor.clone()) else {
+            return;
+        };
+        let body = editor.read(cx).body_markdown();
+        let source = compose_document(&self.doc_header, &body);
+        let generation = self.edit_generation;
+        let root = project.root().to_path_buf();
+        self.error = None;
+        self._save_task = Some(cx.spawn(async move |this, cx| {
+            let task_path = path.clone();
+            let result = cx
+                .background_spawn(async move {
+                    project.write_document(&task_path, &source)?;
+                    let docs = project.list_documents()?;
+                    Ok::<_, DomainError>(docs)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(docs) => {
+                        this.documents = docs;
+                        if this.selected_doc.as_ref() == Some(&path)
+                            && this.edit_generation == generation
+                        {
+                            this.dirty = false;
+                            this.draft_recovered = false;
+                            this._draft_task = None;
+                            let draft_path = path.clone();
+                            let draft_root = root.clone();
+                            this._draft_task = Some(cx.spawn(async move |_this, cx| {
+                                cx.background_spawn(async move {
+                                    let _ = DraftStore::for_project(&draft_root)
+                                        .remove(&draft_root, &draft_path);
+                                })
+                                .await;
+                            }));
+                        }
+                        this.status = t(this.locale, Key::DocumentsSaved).to_owned();
+                        this.set_view(View::Convert, cx);
                     },
                     Err(err) => {
                         this.status.clear();
@@ -383,18 +1122,48 @@ impl StudioApp {
             cx.notify();
             return;
         };
+        let pending_save = if self.dirty {
+            self.selected_doc.clone().zip(self.current_source(cx))
+        } else {
+            None
+        };
+        let pending_path = pending_save.as_ref().map(|(path, _)| path.clone());
+        let generation = self.edit_generation;
         self._side_task = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
+                    let mut docs = None;
+                    if let Some((path, source)) = pending_save {
+                        project.write_document(&path, &source)?;
+                        let _ =
+                            DraftStore::for_project(project.root()).remove(project.root(), &path);
+                        docs = Some(project.list_documents()?);
+                    }
                     let cancel = CancelFlag::new();
-                    engine.analyze(&project, &cs_engine::AnalyzeOptions::default(), &cancel)
+                    let report =
+                        engine.analyze(&project, &cs_engine::AnalyzeOptions::default(), &cancel);
+                    Ok::<_, DomainError>((docs, report))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.diagnostics = match result {
-                    Ok(report) => DiagnosticsState::Loaded(report),
-                    Err(err) => DiagnosticsState::Failed(err.to_string()),
-                };
+                match result {
+                    Ok((docs, report)) => {
+                        if let Some(docs) = docs {
+                            this.documents = docs;
+                            if this.selected_doc == pending_path
+                                && this.edit_generation == generation
+                            {
+                                this.dirty = false;
+                                this.draft_recovered = false;
+                            }
+                        }
+                        this.diagnostics = match report {
+                            Ok(report) => DiagnosticsState::Loaded(report),
+                            Err(err) => DiagnosticsState::Failed(err.to_string()),
+                        };
+                    },
+                    Err(err) => this.diagnostics = DiagnosticsState::Failed(err.to_string()),
+                }
                 cx.notify();
             });
         }));
@@ -730,13 +1499,103 @@ impl StudioApp {
         }
     }
 
+    fn apply_theme(&mut self, theme: AppTheme, cx: &mut Context<Self>) {
+        self.theme = theme.clone();
+        if let Some(slot) = self
+            .app_themes
+            .iter_mut()
+            .find(|entry| entry.name == theme.name)
+        {
+            *slot = theme.clone();
+        } else if AppTheme::is_reserved_name(&theme.name) {
+            self.app_themes.push(theme.clone());
+        }
+        apply_kit_theme(cx, &theme);
+        let palette = Palette::from_theme(&theme);
+        if let Some(editor) = self.editor.clone() {
+            editor.update(cx, |editor, cx| editor.set_palette(palette, cx));
+        }
+        cx.notify();
+    }
+
     pub(super) fn select_app_theme(&mut self, name: &str, cx: &mut Context<Self>) {
         let theme = self.theme_store.resolve(name);
-        self.theme = theme.clone();
         self.settings.app_theme = theme.name.clone();
         let _ = self.settings.save();
-        apply_kit_theme(cx, &theme);
-        cx.notify();
+        if theme.name == cs_ui::omarchy::OMARCHY_THEME_NAME {
+            let current = OmarchyTheme::load_current().ok();
+            self.last_omarchy_sig = current.as_ref().map(omarchy_signature);
+            self.omarchy_info = Some(OmarchyInfo::from_theme(current.as_ref()));
+        }
+        self.apply_theme(theme, cx);
+    }
+
+    pub(super) fn reload_omarchy(&mut self, cx: &mut Context<Self>) {
+        let current = OmarchyTheme::load_current();
+        self.last_omarchy_sig = current.as_ref().ok().map(omarchy_signature);
+        self.omarchy_info = Some(OmarchyInfo::from_theme(current.as_ref().ok()));
+        let theme = match current {
+            Ok(theme) => theme.app_theme(),
+            Err(_) => cs_ui::omarchy::current_app_theme(),
+        };
+        if let Some(slot) = self
+            .app_themes
+            .iter_mut()
+            .find(|entry| entry.name == cs_ui::omarchy::OMARCHY_THEME_NAME)
+        {
+            *slot = theme.clone();
+        }
+        if self.settings.app_theme == cs_ui::omarchy::OMARCHY_THEME_NAME {
+            self.apply_theme(theme, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub(super) fn watch_omarchy(&mut self, cx: &mut Context<Self>) {
+        self._omarchy_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(2200))
+                    .await;
+                let observing = this.update(cx, |this, _| this.settings.app_theme == "omarchy");
+                let Ok(observing) = observing else {
+                    break;
+                };
+                if !observing {
+                    continue;
+                }
+                let (signature, theme, info) = cx
+                    .background_spawn(async move {
+                        match OmarchyTheme::load_current() {
+                            Ok(theme) => {
+                                let signature = Some(omarchy_signature(&theme));
+                                let app_theme = theme.app_theme();
+                                let info = OmarchyInfo::from_theme(Some(&theme));
+                                (signature, app_theme, info)
+                            },
+                            Err(_) => {
+                                let app_theme = cs_ui::omarchy::current_app_theme();
+                                (None, app_theme, OmarchyInfo::from_theme(None))
+                            },
+                        }
+                    })
+                    .await;
+                let alive = this
+                    .update(cx, |this, cx| {
+                        this.omarchy_info = Some(info);
+                        let changed = this.last_omarchy_sig != signature;
+                        this.last_omarchy_sig = signature;
+                        if changed && this.settings.app_theme == "omarchy" {
+                            this.apply_theme(theme, cx);
+                        }
+                    })
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+            }
+        }));
     }
 
     pub(super) fn duplicate_active_theme(&mut self, cx: &mut Context<Self>) {
@@ -763,7 +1622,7 @@ impl StudioApp {
 
     pub(super) fn delete_active_custom_theme(&mut self, cx: &mut Context<Self>) {
         let name = self.theme.name.clone();
-        if AppTheme::builtin_by_name(&name).is_some() {
+        if AppTheme::is_reserved_name(&name) {
             return;
         }
         let _ = self.theme_store.delete_custom(&name);
@@ -772,12 +1631,14 @@ impl StudioApp {
         self.error = None;
     }
 
-    pub(super) fn toggle_setting(&mut self, key: SettingToggle, cx: &mut Context<Self>) {
+    pub(super) fn toggle_setting(
+        &mut self,
+        key: SettingToggle,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match key {
             SettingToggle::Autosave => self.settings.autosave = !self.settings.autosave,
-            SettingToggle::WordWrap => self.settings.word_wrap = !self.settings.word_wrap,
-            SettingToggle::LineNumbers => self.settings.line_numbers = !self.settings.line_numbers,
-            SettingToggle::Folding => self.settings.folding = !self.settings.folding,
         }
         let _ = self.settings.save();
         cx.notify();
@@ -795,26 +1656,34 @@ impl StudioApp {
         self.locale = locale;
         self.settings.set_locale(locale);
         let _ = self.settings.save();
-        let path_placeholder = t(locale, Key::WelcomeProjectPathPlaceholder);
-        let doc_placeholder = t(locale, Key::DocumentsNewPlaceholder);
-        let project_title_placeholder = t(locale, Key::WelcomeNewProjectName);
-        let dir_placeholder = t(locale, Key::WelcomeNewProjectDir);
+        self.status.clear();
+        let chapter_placeholder = t(locale, Key::NotebookChapterTitlePlaceholder);
+        let rename_placeholder = t(locale, Key::EditorRenamePlaceholder);
         let engine_placeholder = t(locale, Key::SettingsEngineAutoPlaceholder);
-        self.path_input.update(cx, |state, cx| {
-            state.set_placeholder(path_placeholder, window, cx)
+        let palette_placeholder = t(locale, Key::CommandPalettePlaceholder);
+        let explorer_path_placeholder = t(locale, Key::ExplorerPathPlaceholder);
+        let explorer_title_placeholder = t(locale, Key::ExplorerNewNamePlaceholder);
+        self.explorer_path_input.update(cx, |state, cx| {
+            state.set_placeholder(explorer_path_placeholder, window, cx);
+        });
+        self.explorer_title_input.update(cx, |state, cx| {
+            state.set_placeholder(explorer_title_placeholder, window, cx);
         });
         self.new_title_input.update(cx, |state, cx| {
-            state.set_placeholder(doc_placeholder, window, cx);
+            state.set_placeholder(chapter_placeholder, window, cx);
         });
-        self.project_title_input.update(cx, |state, cx| {
-            state.set_placeholder(project_title_placeholder, window, cx);
-        });
-        self.new_dir_input.update(cx, |state, cx| {
-            state.set_placeholder(dir_placeholder, window, cx)
+        self.rename_title_input.update(cx, |state, cx| {
+            state.set_placeholder(rename_placeholder, window, cx);
         });
         self.engine_path_input.update(cx, |state, cx| {
             state.set_placeholder(engine_placeholder, window, cx);
         });
+        self.palette_query.update(cx, |state, cx| {
+            state.set_placeholder(palette_placeholder, window, cx);
+        });
+        if let Some(editor) = self.editor.clone() {
+            editor.update(cx, |editor, cx| editor.set_locale(locale, window, cx));
+        }
         cx.notify();
     }
 
@@ -922,5 +1791,455 @@ impl StudioApp {
                 cx.notify();
             });
         }));
+    }
+
+    // ---- Custom file explorer ----
+
+    pub(super) fn open_explorer(
+        &mut self,
+        mode: ExplorerMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.blur(cx);
+        self.palette_open = false;
+        self.error = None;
+        self.explorer.open = true;
+        self.explorer.mode = mode;
+        self.explorer.import_mode = ImportMode::Adopt;
+        self.explorer.error = None;
+        self.explorer.busy = false;
+        self.explorer.loading = false;
+        self.explorer.entries.clear();
+        self.explorer.is_project = false;
+        self.explorer.docs = 0;
+        let start = self
+            .session
+            .last_explorer_dir
+            .clone()
+            .filter(|path| path.is_dir())
+            .or_else(|| {
+                self.project
+                    .as_ref()
+                    .and_then(|project| project.root().parent().map(Path::to_path_buf))
+            })
+            .or_else(cs_domain::settings::user_home_dir)
+            .unwrap_or_else(|| PathBuf::from("/"));
+        self.explorer.dir = start.clone();
+        let text = start.display().to_string();
+        let default_title = t(self.locale, Key::ExplorerNewNamePlaceholder).to_owned();
+        self.explorer_path_input
+            .update(cx, |state, cx| state.set_value(text, window, cx));
+        self.explorer_title_input
+            .update(cx, |state, cx| state.set_value(default_title, window, cx));
+        match mode {
+            ExplorerMode::New => self
+                .explorer_title_input
+                .update(cx, |state, cx| state.focus(window, cx)),
+            ExplorerMode::Open | ExplorerMode::Import => self
+                .explorer_path_input
+                .update(cx, |state, cx| state.focus(window, cx)),
+        }
+        self.request_explorer_listing(start, window, cx);
+        cx.notify();
+    }
+
+    fn request_explorer_listing(
+        &mut self,
+        target: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.explorer.loading = true;
+        self.explorer.error = None;
+        self._explorer_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { list_directory(&target) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.explorer.loading = false;
+                if !this.explorer.open {
+                    cx.notify();
+                    return;
+                }
+                match result {
+                    Ok((canonical, listing)) => {
+                        let ExplorerListing {
+                            entries,
+                            is_project,
+                            docs,
+                        } = listing;
+                        this.explorer.dir = canonical.clone();
+                        this.explorer.entries = entries;
+                        this.explorer.is_project = is_project;
+                        this.explorer.docs = docs;
+                        this.explorer.error = None;
+                        this.session.last_explorer_dir = Some(canonical.clone());
+                        let _ = this.session.save();
+                        let text = canonical.display().to_string();
+                        this.explorer_path_input
+                            .update(cx, |state, cx| state.set_value(text, window, cx));
+                    },
+                    Err(err) => {
+                        this.explorer.error = Some(err);
+                        let text = this.explorer.dir.display().to_string();
+                        this.explorer_path_input
+                            .update(cx, |state, cx| state.set_value(text, window, cx));
+                    },
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn navigate_explorer(
+        &mut self,
+        target: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.explorer.open || self.explorer.busy {
+            return;
+        }
+        let text = target.display().to_string();
+        self.explorer_path_input
+            .update(cx, |state, cx| state.set_value(text, window, cx));
+        self.request_explorer_listing(target, window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn explorer_go_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(parent) = self.explorer.dir.parent().map(Path::to_path_buf) {
+            self.navigate_explorer(parent, window, cx);
+        }
+    }
+
+    pub(super) fn explorer_go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let home = cs_domain::settings::user_home_dir().unwrap_or_else(|| PathBuf::from("/"));
+        self.navigate_explorer(home, window, cx);
+    }
+
+    pub(super) fn set_explorer_mode(
+        &mut self,
+        mode: ExplorerMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.explorer.busy {
+            return;
+        }
+        self.explorer.mode = mode;
+        self.explorer.error = None;
+        match mode {
+            ExplorerMode::New => self
+                .explorer_title_input
+                .update(cx, |state, cx| state.focus(window, cx)),
+            ExplorerMode::Open | ExplorerMode::Import => self
+                .explorer_path_input
+                .update(cx, |state, cx| state.focus(window, cx)),
+        }
+        cx.notify();
+    }
+
+    pub(super) fn close_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.explorer.busy {
+            return;
+        }
+        self.explorer.open = false;
+        self.explorer.error = None;
+        window.blur(cx);
+        cx.notify();
+    }
+
+    pub(super) fn explorer_confirm_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.explorer.loading || self.explorer.busy {
+            return;
+        }
+        if !self.explorer.is_project {
+            self.explorer.error = Some(t(self.locale, Key::ExplorerOpenNotProject).to_owned());
+            cx.notify();
+            return;
+        }
+        let root = self.explorer.dir.clone();
+        self.explorer.open = false;
+        self.explorer.error = None;
+        window.blur(cx);
+        self.open_project(root, window, cx);
+    }
+
+    pub(super) fn explorer_confirm_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.explorer.loading || self.explorer.busy {
+            return;
+        }
+        let title = self.explorer_title_input.read(cx).value().trim().to_owned();
+        if title.is_empty() {
+            self.explorer.error = Some(t(self.locale, Key::ExplorerNewNameRequired).to_owned());
+            cx.notify();
+            return;
+        }
+        let Some(engine) = self.engine() else {
+            self.explorer.error = Some(t(self.locale, Key::EngineNotFound).to_owned());
+            cx.notify();
+            return;
+        };
+        let root = self.explorer.dir.join(slugify(&title));
+        if root.exists() {
+            self.explorer.error = Some(t(self.locale, Key::ExplorerTargetExists).to_owned());
+            cx.notify();
+            return;
+        }
+        let author = "go-pretty-converter".to_owned();
+        self.explorer.busy = true;
+        self.explorer.error = None;
+        cx.notify();
+        self._explorer_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    let cancel = CancelFlag::new();
+                    engine.init_project(&root, &title, &author, "default", &cancel)?;
+                    Ok::<PathBuf, cs_engine::EngineError>(root)
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.explorer.busy = false;
+                match result {
+                    Ok(root) => {
+                        this.explorer.open = false;
+                        this.explorer.error = None;
+                        window.blur(cx);
+                        this.open_project(root, window, cx);
+                    },
+                    Err(err) => this.explorer.error = Some(err.to_string()),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn explorer_confirm_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.explorer.loading || self.explorer.busy {
+            return;
+        }
+        let locale = self.locale;
+        let dir = self.explorer.dir.clone();
+        let mode = self.explorer.import_mode;
+        if mode == ImportMode::Adopt && self.explorer.is_project {
+            self.explorer.open = false;
+            self.explorer.error = None;
+            window.blur(cx);
+            self.open_project(dir, window, cx);
+            return;
+        }
+        if self.explorer.docs == 0 {
+            self.explorer.error = Some(t(locale, Key::ExplorerImportNoDocs).to_owned());
+            cx.notify();
+            return;
+        }
+        self.explorer.busy = true;
+        self.explorer.error = None;
+        cx.notify();
+        self._explorer_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    match mode {
+                        ImportMode::Adopt => adopt_folder(&dir, None)
+                            .map(|outcome| outcome.project.root().to_path_buf()),
+                        ImportMode::Copy => import_into_new_project(&dir, None)
+                            .map(|outcome| outcome.project.root().to_path_buf()),
+                    }
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.explorer.busy = false;
+                match result {
+                    Ok(root) => {
+                        this.explorer.open = false;
+                        this.explorer.error = None;
+                        window.blur(cx);
+                        this.open_project(root, window, cx);
+                    },
+                    Err(err) => this.explorer.error = Some(err.to_string()),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    // ---- Workspace Doctor ----
+
+    pub(super) fn run_doctor(&mut self, cx: &mut Context<Self>) {
+        self.doctor_running = true;
+        self.doctor_error = None;
+        let project = self.project.clone();
+        let settings = self.settings.clone();
+        let engine_available = self.engine_info.available;
+        self._doctor_task = Some(cx.spawn(async move |this, cx| {
+            let findings = cx
+                .background_spawn(async move {
+                    let omarchy_available = cs_ui::omarchy::available();
+                    let theme_available = ThemeStore::platform()
+                        .map(|store| {
+                            store
+                                .list_all()
+                                .iter()
+                                .any(|theme| theme.name == settings.app_theme)
+                        })
+                        .unwrap_or(true);
+                    let options = DoctorOptions {
+                        settings: &settings,
+                        project: project.as_ref(),
+                        engine_available,
+                        omarchy_available,
+                        theme_available,
+                    };
+                    diagnose(&options)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.doctor_running = false;
+                this.doctor_ran = true;
+                this.doctor_error = None;
+                this.doctor_findings = findings;
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn apply_doctor_fix(&mut self, fix: FixId, cx: &mut Context<Self>) {
+        if self.doctor_running {
+            return;
+        }
+        self.apply_doctor_fixes(vec![fix], cx);
+    }
+
+    pub(super) fn apply_all_doctor_fixes(&mut self, cx: &mut Context<Self>) {
+        if self.doctor_running {
+            return;
+        }
+        let mut fixes = Vec::new();
+        for finding in &self.doctor_findings {
+            if let Some(fix) = finding.fix
+                && !fixes.contains(&fix)
+            {
+                fixes.push(fix);
+            }
+        }
+        if fixes.is_empty() {
+            return;
+        }
+        self.apply_doctor_fixes(fixes, cx);
+    }
+
+    fn apply_doctor_fixes(&mut self, fixes: Vec<FixId>, cx: &mut Context<Self>) {
+        if fixes.is_empty() {
+            return;
+        }
+        self.doctor_running = true;
+        self.doctor_error = None;
+        cx.notify();
+        let project = self.project.clone();
+        let settings = self.settings.clone();
+        let selected_doc = self.selected_doc.clone();
+        let locale = self.locale;
+        let needs_engine_refresh = fixes
+            .iter()
+            .any(|fix| matches!(fix, FixId::RedetectEngine | FixId::ClearEnginePath));
+        let theme_reset = fixes.iter().any(|fix| matches!(fix, FixId::ResetAppTheme));
+        cx.spawn(async move |this, cx| {
+            let outcome = cx
+                .background_spawn(async move {
+                    let mut settings = settings;
+                    let mut applied = 0_usize;
+                    let mut error: Option<String> = None;
+                    let mut seen: Vec<FixId> = Vec::new();
+                    for fix in fixes {
+                        if seen.contains(&fix) {
+                            continue;
+                        }
+                        seen.push(fix);
+                        match cs_domain::doctor::apply_fix(project.as_ref(), fix, &mut settings) {
+                            Ok(count) => applied += count,
+                            Err(err) => {
+                                if error.is_none() {
+                                    error = Some(err.to_string());
+                                }
+                            },
+                        }
+                    }
+                    if let Err(err) = settings.save()
+                        && error.is_none()
+                    {
+                        error = Some(err.to_string());
+                    }
+                    let mut reopened = None;
+                    let mut documents = None;
+                    let mut selected_source = None;
+                    if let Some(current) = project.as_ref() {
+                        match Project::open(current.root()) {
+                            Ok(opened) => {
+                                documents = opened.list_documents().ok();
+                                if let Some(path) = selected_doc.as_ref()
+                                    && let Ok(content) = opened.read_document(path)
+                                {
+                                    selected_source = Some((path.clone(), content));
+                                }
+                                reopened = Some(opened);
+                            },
+                            Err(err) => {
+                                if error.is_none() {
+                                    error = Some(err.to_string());
+                                }
+                            },
+                        }
+                    }
+                    (
+                        settings,
+                        applied,
+                        error,
+                        reopened,
+                        documents,
+                        selected_source,
+                    )
+                })
+                .await;
+            let (settings, applied, error, reopened, documents, selected_source) = outcome;
+            let _ = this.update(cx, |this, cx| {
+                this.settings = settings;
+                this.doctor_running = false;
+                if let Some(reopened) = reopened {
+                    this.project = Some(reopened);
+                }
+                if let Some(documents) = documents {
+                    this.documents = documents;
+                }
+                if let Some((path, content)) = selected_source
+                    && this.selected_doc.as_ref() == Some(&path)
+                    && let Ok(source) = editable_source(&content)
+                {
+                    this.doc_meta = source.frontmatter;
+                    this.doc_header = source.header;
+                }
+                if let Some(err) = error {
+                    this.doctor_error = Some(err);
+                } else if applied > 0 {
+                    this.doctor_note = Some(t_args(
+                        locale,
+                        Key::DoctorFixed,
+                        &[("count", &applied.to_string())],
+                    ));
+                }
+                if theme_reset {
+                    let theme = this.theme_store.resolve(&this.settings.app_theme);
+                    this.apply_theme(theme, cx);
+                }
+                this.persist_session();
+                if needs_engine_refresh {
+                    this.refresh_engine(cx);
+                }
+                this.run_doctor(cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }

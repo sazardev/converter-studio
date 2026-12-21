@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 cs-domain.workspace = true
 cs-i18n.workspace = true
+directories.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

@@ -1202,6 +1202,7 @@ version = "0.2.0"
 dependencies = [
  "cs-domain",
  "cs-i18n",
+ "directories",
  "serde",
  "serde_json",
  "tempfile",

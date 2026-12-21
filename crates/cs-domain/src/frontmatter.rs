@@ -179,6 +179,86 @@ pub fn new_document_source(fm: &Frontmatter, body: &str) -> Result<String, Domai
     Ok(format!("{header}{separator}{body}"))
 }
 
+/// A document split for the writer editor: frontmatter metadata is managed by
+/// the app chrome, so the editing surface only sees the clean chapter body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EditableSource {
+    /// Parsed frontmatter, if the file has a valid block.
+    pub frontmatter: Option<Frontmatter>,
+    /// Original raw frontmatter block including both `---` delimiters.
+    pub header: String,
+    /// Chapter body without leading blank lines.
+    pub body: String,
+}
+
+/// Split raw source into metadata and a clean editing body.
+pub fn editable_source(raw: &str) -> Result<EditableSource, DomainError> {
+    let split = split_source(raw)?;
+    let header = split
+        .frontmatter_range
+        .clone()
+        .and_then(|range| raw.get(..range.end))
+        .unwrap_or_default()
+        .to_owned();
+    Ok(EditableSource {
+        frontmatter: split.frontmatter,
+        header,
+        body: split.body.trim_start_matches(['\r', '\n']).to_owned(),
+    })
+}
+
+/// Join a frontmatter block (if any) with the edited body.
+///
+/// The stored header is kept verbatim until metadata changes, so saving a
+/// chapter only touches its body and preserves the user's frontmatter quoting
+/// and extra keys.
+pub fn compose_document(header: &str, body: &str) -> String {
+    if header.trim().is_empty() {
+        return body.to_owned();
+    }
+    if body.trim().is_empty() {
+        return header.to_owned();
+    }
+    let header = header.trim_end_matches(['\r', '\n']);
+    let body = body.trim_start_matches(['\r', '\n']);
+    format!("{header}\n\n{body}")
+}
+
+/// Update a leading `# Old title` heading when a chapter is renamed.
+///
+/// Only the first non-empty line is touched, and only when it matches the old
+/// title exactly, so custom intro text is never rewritten.
+pub fn rename_heading(body: &str, old_title: &str, new_title: &str) -> String {
+    let old_title = old_title.trim();
+    let new_title = new_title.trim();
+    if old_title.is_empty() || new_title.is_empty() || old_title == new_title {
+        return body.to_owned();
+    }
+    let expected = format!("# {old_title}");
+    for (offset, line) in body.split_inclusive('\n').scan(0_usize, |start, line| {
+        let at = *start;
+        *start += line.len();
+        Some((at, line))
+    }) {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if trimmed.trim().is_empty() {
+            continue;
+        }
+        if trimmed.trim_end() == expected {
+            let suffix = &line[trimmed.len()..];
+            let mut out = String::with_capacity(body.len() + new_title.len());
+            out.push_str(&body[..offset]);
+            out.push_str("# ");
+            out.push_str(new_title);
+            out.push_str(suffix);
+            out.push_str(&body[offset + line.len()..]);
+            return out;
+        }
+        break;
+    }
+    body.to_owned()
+}
+
 /// Convert a filename fragment into a title (`getting-started` -> `Getting Started`).
 pub fn humanize_title(name: &str) -> String {
     let replaced = name.trim().replace(['-', '_'], " ");
@@ -651,5 +731,46 @@ mod tests {
         let docs = scan_documents(dir.path()).unwrap();
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].title, "One");
+    }
+
+    #[test]
+    fn editable_source_separates_header_and_clean_body() {
+        let raw = "---\nid: \"[1.0.0]\"\ntitle: Intro\ncustom: keep\n---\n\n# Intro\n\nBody\n";
+        let edit = editable_source(raw).unwrap();
+        assert_eq!(edit.frontmatter.as_ref().unwrap().title, "Intro");
+        assert!(edit.header.starts_with("---\n"));
+        assert!(edit.header.ends_with("---\n"));
+        assert_eq!(edit.body, "# Intro\n\nBody\n");
+        // Unchanged header + body round-trips to the original source.
+        assert_eq!(
+            compose_document(&edit.header, &edit.body),
+            "---\nid: \"[1.0.0]\"\ntitle: Intro\ncustom: keep\n---\n\n# Intro\n\nBody\n"
+        );
+        let plain = editable_source("# No frontmatter\n").unwrap();
+        assert!(plain.frontmatter.is_none());
+        assert!(plain.header.is_empty());
+        assert_eq!(compose_document("", "# Only body\n"), "# Only body\n");
+        assert_eq!(
+            compose_document("---\nid: x\n---\n", ""),
+            "---\nid: x\n---\n"
+        );
+    }
+
+    #[test]
+    fn rename_heading_only_touches_matching_first_heading() {
+        let body = "# Old title\n\nText\n";
+        assert_eq!(
+            rename_heading(body, "Old title", "New title"),
+            "# New title\n\nText\n"
+        );
+        assert_eq!(rename_heading(body, "Other", "New"), body);
+        assert_eq!(
+            rename_heading("\n# Old\r\nBody\n", "Old", "New"),
+            "\n# New\r\nBody\n"
+        );
+        assert_eq!(
+            rename_heading("Custom intro\n# Old\n", "Old", "New"),
+            "Custom intro\n# Old\n"
+        );
     }
 }

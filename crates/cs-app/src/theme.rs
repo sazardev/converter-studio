@@ -1,7 +1,10 @@
 //! Maps [`AppTheme`] tokens into GPUI Kit's component theme and exposes
 //! flat-color helpers for custom-drawn surfaces.
 
+use std::sync::Arc;
+
 use cs_ui::{AppTheme, ThemeStore, parse_hex};
+use gpui_kit::component::highlighter::{HighlightTheme, ThemeStyle};
 use gpui_kit::component::{Theme as KitTheme, ThemeMode};
 use gpui_kit::{App, Hsla, Rgba, px, rgb};
 
@@ -24,6 +27,17 @@ pub fn color(hex: &str) -> Rgba {
 /// Convert `#RRGGBB` into an `Hsla` for GPUI Kit components.
 pub fn hsla(hex: &str) -> Hsla {
     color(hex).into()
+}
+
+/// Blend `tone` over an opaque `base` at `alpha` (`0.0..=1.0`) and return an
+/// opaque flat color. Used for Notion-style tinted pills, callouts and
+/// selected rows without gradients or transparency stacking.
+pub fn tint(base: Rgba, tone: Rgba, alpha: f32) -> Rgba {
+    base.blend(tone.opacity(alpha))
+}
+
+fn syntax_style(hex: &str) -> Option<ThemeStyle> {
+    serde_json::from_value(serde_json::json!({ "color": format!("{hex}FF") })).ok()
 }
 
 /// Flat color palette snapshot used during rendering (all `Copy`).
@@ -91,10 +105,10 @@ pub fn apply_kit_theme(cx: &mut App, theme: &AppTheme) {
         t.radius_lg = px(radius + 2.0);
         t.window_radius = px(0.0);
 
-        t.background = hsla(&c.canvas);
+        t.background = hsla(&c.surface);
         t.foreground = hsla(&c.text);
         t.border = hsla(&c.surface_alt);
-        t.window_border = hsla(&c.canvas);
+        t.window_border = hsla(&c.surface);
         t.input = hsla(&c.field);
         t.muted = hsla(&c.surface_alt);
         t.muted_foreground = hsla(&c.text_muted);
@@ -118,11 +132,11 @@ pub fn apply_kit_theme(cx: &mut App, theme: &AppTheme) {
 
         t.popover = hsla(&c.surface);
         t.popover_foreground = hsla(&c.text);
-        t.sidebar = hsla(&c.surface);
+        t.sidebar = hsla(&c.canvas);
         t.sidebar_foreground = hsla(&c.text);
         t.sidebar_accent = hsla(&c.selection);
         t.sidebar_accent_foreground = hsla(&c.text);
-        t.sidebar_border = hsla(&c.surface);
+        t.sidebar_border = hsla(&c.canvas);
         t.title_bar = hsla(&c.surface);
         t.title_bar_border = hsla(&c.surface);
         t.status_bar = hsla(&c.surface);
@@ -136,7 +150,7 @@ pub fn apply_kit_theme(cx: &mut App, theme: &AppTheme) {
         t.colors.list_head = hsla(&c.surface_alt);
         t.colors.list_even = hsla(&c.surface);
 
-        t.scrollbar = hsla(&c.canvas);
+        t.scrollbar = hsla(&c.surface);
         t.scrollbar_thumb = hsla(&c.surface_alt);
         t.scrollbar_thumb_hover = hsla(&c.hover);
 
@@ -148,5 +162,43 @@ pub fn apply_kit_theme(cx: &mut App, theme: &AppTheme) {
         t.danger_foreground = hsla(&c.accent_text);
         t.info = hsla(&c.info);
         t.info_foreground = hsla(&c.accent_text);
+
+        // Soften the editor canvas so the writing surface blends into our
+        // tonal paper instead of the stock code-editor background.
+        let base = if theme.dark {
+            HighlightTheme::default_dark()
+        } else {
+            HighlightTheme::default_light()
+        };
+        let mut highlight = (*base).clone();
+        highlight.appearance = mode;
+        highlight.style.editor_background = Some(hsla(&c.surface));
+        highlight.style.editor_foreground = Some(hsla(&c.text));
+        highlight.style.editor_active_line = None;
+        highlight.style.editor_gutter_background = Some(hsla(&c.surface));
+        highlight.style.editor_line_number = Some(hsla(&c.text_faint));
+        highlight.style.editor_active_line_number = Some(hsla(&c.text_muted));
+        highlight.style.editor_invisible = Some(hsla(&c.surface_alt));
+        // Project the active app palette into prose and code syntax tokens so
+        // the writing surface stays inside the Paper/Ink palette.
+        let syntax = &mut highlight.style.syntax;
+        syntax.title = syntax_style(&c.accent);
+        syntax.text_code_span = syntax_style(&c.accent);
+        syntax.comment = syntax_style(&c.text_faint);
+        syntax.comment_doc = syntax_style(&c.text_faint);
+        syntax.keyword = syntax_style(&c.accent);
+        syntax.function = syntax_style(&c.info);
+        syntax.type_ = syntax_style(&c.warning);
+        syntax.string = syntax_style(&c.success);
+        syntax.number = syntax_style(&c.info);
+        syntax.constant = syntax_style(&c.warning);
+        syntax.property = syntax_style(&c.info);
+        syntax.attribute = syntax_style(&c.info);
+        syntax.constructor = syntax_style(&c.info);
+        syntax.variable = syntax_style(&c.text);
+        syntax.operator = syntax_style(&c.text_muted);
+        syntax.text_literal = syntax_style(&c.text);
+        syntax.primary = syntax_style(&c.text);
+        t.highlight_theme = Arc::new(highlight);
     });
 }

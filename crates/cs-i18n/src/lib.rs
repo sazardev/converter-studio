@@ -96,16 +96,18 @@ catalog! {
     AppName => { en: "Converter Studio", es: "Converter Studio" },
 
     // Navigation
-    NavDocuments => { en: "Documents", es: "Documentos" },
+    NavDocuments => { en: "Notebook", es: "Cuaderno" },
     NavConvert => { en: "Convert", es: "Convertir" },
     NavHistory => { en: "History", es: "Historial" },
     NavThemes => { en: "Themes", es: "Temas" },
+    NavDoctor => { en: "Doctor", es: "Doctor" },
     NavSettings => { en: "Settings", es: "Ajustes" },
 
     // Shared actions
     CommonSave => { en: "Save", es: "Guardar" },
     CommonCancel => { en: "Cancel", es: "Cancelar" },
     CommonOpen => { en: "Open", es: "Abrir" },
+    CommonBack => { en: "Back", es: "Atrás" },
     CommonClose => { en: "Close", es: "Cerrar" },
     CommonDelete => { en: "Delete", es: "Eliminar" },
     CommonRetry => { en: "Retry", es: "Reintentar" },
@@ -127,6 +129,9 @@ catalog! {
     CommonCancelled => { en: "Cancelled", es: "Cancelado" },
     CommonOptional => { en: "Optional", es: "Opcional" },
     CommonLanguage => { en: "Language", es: "Idioma" },
+    CommandSwitchLanguage => { en: "Switch language", es: "Cambiar idioma" },
+    CommandPalettePlaceholder => { en: "Type a command…", es: "Escribe un comando…" },
+    CommandPaletteAria => { en: "Command palette", es: "Paleta de comandos" },
     CommonTheme => { en: "Theme", es: "Tema" },
     CommonYes => { en: "Yes", es: "Sí" },
     CommonNo => { en: "No", es: "No" },
@@ -134,32 +139,35 @@ catalog! {
     // Welcome / project
     WelcomeTitle => { en: "Books, built fast.", es: "Libros, hechos rápido." },
     WelcomeSubtitle => {
-        en: "Open a project folder to edit MDX and export print-ready PDF, EPUB, and Kindle files.",
-        es: "Abre una carpeta de proyecto para editar MDX y exportar PDF, EPUB y Kindle listos para imprimir."
+        en: "Start a notebook, write chapter by chapter, and export print-ready PDF, EPUB, and Kindle files.",
+        es: "Crea un cuaderno, escribe capítulo a capítulo y exporta PDF, EPUB y Kindle listos para imprimir."
     },
-    WelcomeProjectPath => { en: "Project folder", es: "Carpeta del proyecto" },
+    WelcomeProjectPath => { en: "Notebook folder", es: "Carpeta del cuaderno" },
     WelcomeProjectPathPlaceholder => { en: "/path/to/your/book", es: "/ruta/a/tu/libro" },
-    WelcomeOpenProject => { en: "Open project", es: "Abrir proyecto" },
-    WelcomeNewProject => { en: "New project", es: "Nuevo proyecto" },
-    WelcomeRecent => { en: "Recent projects", es: "Proyectos recientes" },
-    WelcomeNoRecent => { en: "No recent projects yet.", es: "Todavía no hay proyectos recientes." },
+    WelcomeOpenProject => { en: "Open notebook", es: "Abrir cuaderno" },
+    WelcomeNewProject => { en: "New notebook", es: "Nuevo cuaderno" },
+    WelcomeImportProject => { en: "Import folder", es: "Importar carpeta" },
+    WelcomeRecent => { en: "Recent notebooks", es: "Cuadernos recientes" },
+    WelcomeNoRecent => { en: "No recent notebooks yet.", es: "Todavía no hay cuadernos recientes." },
     WelcomeEngineMissing => { en: "Engine not found", es: "Motor no encontrado" },
     WelcomeEngineMissingHint => {
         en: "Set the engine binary in Settings or run `make engine` in the repository.",
         es: "Configura el binario del motor en Ajustes o ejecuta `make engine` en el repositorio."
     },
-    WelcomeOpenError => { en: "Could not open project", es: "No se pudo abrir el proyecto" },
-    WelcomeNewProjectName => { en: "Project title", es: "Título del proyecto" },
-    WelcomeNewProjectDir => { en: "Destination folder", es: "Carpeta de destino" },
-    WelcomeNewProjectCreate => { en: "Create project", es: "Crear proyecto" },
+    WelcomeOpenError => { en: "Could not open notebook", es: "No se pudo abrir el cuaderno" },
+    WelcomeNewProjectName => { en: "Book title", es: "Título del libro" },
+    WelcomeNewProjectDir => { en: "Notebook folder", es: "Carpeta del cuaderno" },
+    WelcomeNewProjectCreate => { en: "Create notebook", es: "Crear cuaderno" },
 
     // Sidebar / chrome
-    SidebarProject => { en: "Project", es: "Proyecto" },
-    SidebarNoProject => { en: "No project open", es: "Sin proyecto abierto" },
+    SidebarWorkspace => { en: "Workspace", es: "Espacio" },
+    SidebarToggle => { en: "Toggle sidebar", es: "Mostrar u ocultar barra lateral" },
+    SidebarProject => { en: "Notebook", es: "Cuaderno" },
+    SidebarNoProject => { en: "No notebook open", es: "Sin cuaderno abierto" },
     SidebarEngine => { en: "Engine", es: "Motor" },
     SidebarEngineReady => { en: "Engine ready", es: "Motor listo" },
     SidebarEngineMissing => { en: "Engine missing", es: "Motor ausente" },
-    HeaderChangeProject => { en: "Change project", es: "Cambiar proyecto" },
+    HeaderChangeProject => { en: "Switch notebook", es: "Cambiar cuaderno" },
 
     // Documents
     DocumentsTitle => { en: "Documents", es: "Documentos" },
@@ -200,6 +208,116 @@ catalog! {
         es: "{errors} errores · {warnings} avisos · {improvements} mejoras"
     },
 
+    // Notebook / chapters
+    NotebookChapters => { en: "Chapters", es: "Capítulos" },
+    NotebookStats => {
+        en: "{chapters} chapters · {words} words · {minutes} min read",
+        es: "{chapters} capítulos · {words} palabras · {minutes} min de lectura"
+    },
+    NotebookProgress => { en: "Writing progress", es: "Progreso de escritura" },
+    NotebookDoneCount => {
+        en: "{done} of {total} chapters done",
+        es: "{done} de {total} capítulos listos"
+    },
+    NotebookNewChapter => { en: "New chapter", es: "Nuevo capítulo" },
+    NotebookAddChapter => { en: "Add", es: "Añadir" },
+    NotebookChapterTitlePlaceholder => { en: "Chapter title", es: "Título del capítulo" },
+    NotebookTemplateLabel => { en: "Template", es: "Plantilla" },
+    NotebookEmptyTitle => { en: "No chapters yet", es: "Aún no hay capítulos" },
+    NotebookEmptyHint => {
+        en: "Create one below.",
+        es: "Crea uno abajo."
+    },
+    NotebookTemplateBlank => { en: "Blank", es: "En blanco" },
+    NotebookTemplateBlankHint => {
+        en: "Just a title, ready for your own words.",
+        es: "Solo un título, listo para tus palabras."
+    },
+    NotebookTemplateChapter => { en: "Chapter", es: "Capítulo" },
+    NotebookTemplateChapterHint => {
+        en: "Overview, key ideas, and a closing summary.",
+        es: "Panorama, ideas clave y un resumen de cierre."
+    },
+    NotebookTemplateEssay => { en: "Essay", es: "Ensayo" },
+    NotebookTemplateEssayHint => {
+        en: "Introduction, arguments, conclusion, and references.",
+        es: "Introducción, argumentos, conclusión y referencias."
+    },
+    NotebookTemplateNotes => { en: "Study notes", es: "Apuntes" },
+    NotebookTemplateNotesHint => {
+        en: "Key ideas, definitions, review questions, and summary.",
+        es: "Ideas clave, definiciones, preguntas de repaso y resumen."
+    },
+    NotebookTemplateBlog => { en: "Blog post", es: "Artículo" },
+    NotebookTemplateBlogHint => {
+        en: "Hook, main points, and a closing thought.",
+        es: "Gancho, puntos principales y un cierre."
+    },
+    NotebookTemplateTutorial => { en: "Tutorial", es: "Tutorial" },
+    NotebookTemplateTutorialHint => {
+        en: "What you will learn, numbered steps, tips, and next steps.",
+        es: "Qué vas a aprender, pasos numerados, consejos y siguientes pasos."
+    },
+
+    // Chapter status
+    ChapterStatusLabel => { en: "Chapter status", es: "Estado del capítulo" },
+    ChapterStatusDraft => { en: "Draft", es: "Borrador" },
+    ChapterStatusInProgress => { en: "In progress", es: "En progreso" },
+    ChapterStatusDone => { en: "Done", es: "Listo" },
+    ChapterDefaultTitle => { en: "Chapter {number}", es: "Capítulo {number}" },
+
+    // Writer editor
+    EditorPlaceholder => {
+        en: "Start writing your chapter…",
+        es: "Empieza a escribir tu capítulo…"
+    },
+    EditorModeWrite => { en: "Write", es: "Escribir" },
+    EditorModeSplit => { en: "Split", es: "Dividir" },
+    EditorModeRead => { en: "Preview", es: "Vista previa" },
+    EditorPublish => { en: "Publish", es: "Publicar" },
+    EditorRename => { en: "Rename", es: "Renombrar" },
+    EditorRenamePlaceholder => { en: "Chapter title", es: "Título del capítulo" },
+    EditorMoveUp => { en: "Move up", es: "Subir" },
+    EditorMoveDown => { en: "Move down", es: "Bajar" },
+    EditorReadingTime => { en: "{minutes} min read", es: "{minutes} min de lectura" },
+    EditorFontSmaller => { en: "Smaller text", es: "Texto más pequeño" },
+    EditorFontLarger => { en: "Larger text", es: "Texto más grande" },
+    EditorActionHeading1 => { en: "Heading 1", es: "Título 1" },
+    EditorActionHeading2 => { en: "Heading 2", es: "Título 2" },
+    EditorActionHeading3 => { en: "Heading 3", es: "Título 3" },
+    EditorActionBold => { en: "Bold", es: "Negrita" },
+    EditorActionItalic => { en: "Italic", es: "Cursiva" },
+    EditorActionCode => { en: "Code", es: "Código" },
+    EditorActionQuote => { en: "Quote", es: "Cita" },
+    EditorActionBulletList => { en: "Bullet list", es: "Lista con viñetas" },
+    EditorActionNumberedList => { en: "Numbered list", es: "Lista numerada" },
+    EditorActionLink => { en: "Link", es: "Enlace" },
+    EditorActionDivider => { en: "Divider", es: "Separador" },
+    EditorSlashHint => { en: "Type '/' for commands", es: "Escribe '/' para comandos" },
+    EditorAddBlock => { en: "Add block", es: "Añadir bloque" },
+    SlashText => { en: "Text", es: "Texto" },
+    SlashCallout => { en: "Callout", es: "Aviso" },
+    SlashNoResults => { en: "No matches", es: "Sin coincidencias" },
+    SlashMenuAria => { en: "Block commands", es: "Comandos de bloque" },
+    EditorPropertyStatus => { en: "Status", es: "Estado" },
+    EditorPropertyDetails => { en: "Details", es: "Detalles" },
+    EditorEmptyHint => {
+        en: "Pick a chapter in the sidebar, or create a new one to start writing.",
+        es: "Elige un capítulo en la barra lateral o crea uno nuevo para empezar a escribir."
+    },
+    EditorDraftRecovered => {
+        en: "Recovered unsaved changes from local memory",
+        es: "Cambios sin guardar recuperados de la memoria local"
+    },
+    EditorPreviewEmpty => {
+        en: "Nothing to preview yet — start writing and it will appear here.",
+        es: "Aún no hay nada que mostrar: empieza a escribir y aparecerá aquí."
+    },
+    EditorAria => { en: "Chapter editor", es: "Editor del capítulo" },
+    EditorCalloutTip => { en: "Tip", es: "Consejo" },
+    EditorCalloutNote => { en: "Note", es: "Nota" },
+    EditorCalloutWarning => { en: "Warning", es: "Aviso" },
+
     // Frontmatter fields
     FmId => { en: "ID", es: "ID" },
     FmTitle => { en: "Title", es: "Título" },
@@ -227,7 +345,7 @@ catalog! {
     ConvertOutput => { en: "Output", es: "Salida" },
     ConvertOutputDir => { en: "Output folder", es: "Carpeta de salida" },
     ConvertBaseName => { en: "Base name", es: "Nombre base" },
-    ConvertTheme => { en: "Document theme", es: "Tema del documento" },
+    ConvertTheme => { en: "Theme", es: "Tema" },
     ConvertPresets => { en: "Quick presets", es: "Ajustes rápidos" },
     ConvertPresetFast => { en: "Fast", es: "Rápido" },
     ConvertPresetPrint => { en: "Print", es: "Imprenta" },
@@ -259,7 +377,8 @@ catalog! {
         en: "MDX may contain HTML that runs in headless Chrome. Only build sources you trust.",
         es: "El MDX puede contener HTML que se ejecuta en Chrome headless. Solo compila fuentes de confianza."
     },
-    ConvertRun => { en: "Convert now", es: "Convertir ahora" },
+    ConvertTrustShort => { en: "Trusted sources only.", es: "Solo fuentes de confianza." },
+    ConvertRun => { en: "Convert", es: "Convertir" },
     ConvertRunning => { en: "Converting…", es: "Convirtiendo…" },
     ConvertCancel => { en: "Cancel", es: "Cancelar" },
     ConvertSelectFormat => { en: "Select at least one format.", es: "Selecciona al menos un formato." },
@@ -280,8 +399,8 @@ catalog! {
     HistoryTitle => { en: "History", es: "Historial" },
     HistoryEmpty => { en: "No exports yet", es: "Aún no hay exportaciones" },
     HistoryEmptyHint => {
-        en: "Every conversion is recorded here with its artifacts so you can reopen or restore it.",
-        es: "Cada conversión queda aquí con sus artefactos para reabrirla o restaurarla."
+        en: "Conversions appear here.",
+        es: "Las conversiones aparecen aquí."
     },
     HistoryVersion => { en: "Version", es: "Versión" },
     HistoryStatus => { en: "Status", es: "Estado" },
@@ -295,7 +414,7 @@ catalog! {
     HistoryNote => { en: "Note", es: "Nota" },
     HistoryPin => { en: "Pin", es: "Fijar" },
     HistoryUnpin => { en: "Unpin", es: "Quitar" },
-    HistoryReopen => { en: "Open output", es: "Abrir salida" },
+    HistoryReopen => { en: "Open", es: "Abrir" },
     HistoryReveal => { en: "Show artifact", es: "Mostrar artefacto" },
     HistoryReexport => { en: "Re-export", es: "Re-exportar" },
     HistoryRestoreConfig => { en: "Restore config", es: "Restaurar configuración" },
@@ -338,12 +457,27 @@ catalog! {
     // Settings
     SettingsTitle => { en: "Settings", es: "Ajustes" },
     SettingsGeneral => { en: "General", es: "General" },
+    SettingsAppearance => { en: "Appearance", es: "Apariencia" },
+    SettingsAppTheme => { en: "App theme", es: "Tema de la app" },
+    SettingsOmarchyInherit => {
+        en: "Inherits your current Omarchy UI theme, adapted for light and dark.",
+        es: "Hereda tu tema UI actual de Omarchy, adaptado para claro y oscuro."
+    },
+    SettingsOmarchyDetected => { en: "{name} · {mode}", es: "{name} · {mode}" },
+    SettingsOmarchyDark => { en: "dark", es: "oscuro" },
+    SettingsOmarchyLight => { en: "light", es: "claro" },
+    SettingsOmarchyMissing => {
+        en: "Omarchy theme not detected — using Paper fallback",
+        es: "Tema de Omarchy no detectado — usando Paper"
+    },
+    SettingsOmarchyReload => { en: "Reload theme", es: "Recargar tema" },
     SettingsLanguage => { en: "Interface language", es: "Idioma de la interfaz" },
     SettingsLanguageHint => {
         en: "Changes apply immediately to every screen.",
         es: "Los cambios se aplican al instante en todas las pantallas."
     },
     SettingsEditor => { en: "Editor", es: "Editor" },
+    SettingsEditorSize => { en: "Editor text size", es: "Tamaño del texto del editor" },
     SettingsAutosave => { en: "Autosave", es: "Guardado automático" },
     SettingsAutosaveHint => {
         en: "Saves after a short pause while you type.",
@@ -377,6 +511,142 @@ catalog! {
     SettingsSave => { en: "Save settings", es: "Guardar ajustes" },
     SettingsSaved => { en: "Settings saved", es: "Ajustes guardados" },
 
+    // Custom file explorer & folder adoption
+    ExplorerModeOpen => { en: "Open", es: "Abrir" },
+    ExplorerModeNew => { en: "New", es: "Nuevo" },
+    ExplorerModeImport => { en: "Import", es: "Importar" },
+    ExplorerUp => { en: "Up", es: "Subir" },
+    ExplorerHome => { en: "Home", es: "Inicio" },
+    ExplorerPathPlaceholder => {
+        en: "Type a folder path and press Enter",
+        es: "Escribe una ruta y pulsa Enter"
+    },
+    ExplorerEmpty => { en: "No subfolders here", es: "No hay subcarpetas aquí" },
+    ExplorerProjectBadge => { en: "Notebook", es: "Cuaderno" },
+    ExplorerLoading => { en: "Reading folder…", es: "Leyendo carpeta…" },
+    ExplorerCurrentProject => { en: "Notebook detected", es: "Cuaderno detectado" },
+    ExplorerCurrentNotProject => { en: "Not a notebook yet", es: "Aún no es un cuaderno" },
+    ExplorerCurrentDocs => { en: "{count} documents", es: "{count} documentos" },
+    ExplorerOpenAction => { en: "Open this notebook", es: "Abrir este cuaderno" },
+    ExplorerOpenNotProject => {
+        en: "This folder has no notebook config. Switch to Import to turn it into one.",
+        es: "Esta carpeta no tiene config de cuaderno. Cambia a Importar para convertirla."
+    },
+    ExplorerNewNameLabel => { en: "Notebook name", es: "Nombre del cuaderno" },
+    ExplorerNewNamePlaceholder => { en: "My Book", es: "Mi libro" },
+    ExplorerNewDestination => {
+        en: "Will be created at {path}",
+        es: "Se creará en {path}"
+    },
+    ExplorerNewNameRequired => {
+        en: "Enter a notebook name",
+        es: "Escribe un nombre de cuaderno"
+    },
+    ExplorerTargetExists => {
+        en: "A folder with that name already exists here.",
+        es: "Ya existe una carpeta con ese nombre aquí."
+    },
+    ExplorerImportAdopt => { en: "Adopt here", es: "Adoptar aquí" },
+    ExplorerImportCopy => { en: "Copy to new notebook", es: "Copiar a nuevo cuaderno" },
+    ExplorerImportAdoptHint => {
+        en: "Keeps documents in place and creates go-pretty-converter.yml.",
+        es: "Mantiene los documentos y crea go-pretty-converter.yml."
+    },
+    ExplorerImportCopyHint => {
+        en: "Copies documents into a new notebook folder next to this one.",
+        es: "Copia los documentos a un cuaderno nuevo junto a esta carpeta."
+    },
+    ExplorerImportAdoptAction => { en: "Turn into notebook", es: "Convertir en cuaderno" },
+    ExplorerImportCopyAction => { en: "Copy into new notebook", es: "Copiar a nuevo cuaderno" },
+    ExplorerImportNoDocs => {
+        en: "No .md, .mdx or .txt documents found here.",
+        es: "No hay documentos .md, .mdx o .txt aquí."
+    },
+    ExplorerImportAlreadyProject => {
+        en: "Already a notebook — it will open as-is.",
+        es: "Ya es un cuaderno — se abrirá tal cual."
+    },
+
+    // Workspace Doctor
+    DoctorHint => {
+        en: "Checks the engine, settings and notebook health, and adjusts safe issues.",
+        es: "Revisa el motor, los ajustes y la salud del cuaderno, y ajusta lo seguro."
+    },
+    DoctorRunAgain => { en: "Check again", es: "Revisar de nuevo" },
+    DoctorFix => { en: "Adjust", es: "Ajustar" },
+    DoctorFixAll => { en: "Adjust all", es: "Ajustar todo" },
+    DoctorRunning => { en: "Checking…", es: "Revisando…" },
+    DoctorAllGood => { en: "All checks passed", es: "Todo en orden" },
+    DoctorAllGoodHint => {
+        en: "Engine, settings and notebook look healthy.",
+        es: "Motor, ajustes y cuaderno se ven saludables."
+    },
+    DoctorSummary => {
+        en: "{errors} errors · {warnings} warnings · {fixable} adjustable",
+        es: "{errors} errores · {warnings} avisos · {fixable} ajustables"
+    },
+    DoctorFixed => {
+        en: "Applied {count} adjustment(s)",
+        es: "Se aplicaron {count} ajuste(s)"
+    },
+    DoctorEngineMeta => { en: "Engine {version} · {path}", es: "Motor {version} · {path}" },
+    DoctorEngineMissing => { en: "Engine not found", es: "Motor no encontrado" },
+    DoctorEngineMissingDetail => {
+        en: "Install the engine or set its path in Settings › Engine.",
+        es: "Instala el motor o configura su ruta en Ajustes › Motor."
+    },
+    DoctorEngineOverrideMissing => { en: "Engine path not found", es: "Ruta del motor no encontrada" },
+    DoctorChromeOverrideMissing => { en: "Chrome path not found", es: "Ruta de Chrome no encontrada" },
+    DoctorCalibreOverrideMissing => { en: "Calibre path not found", es: "Ruta de Calibre no encontrada" },
+    DoctorOverrideMissingDetail => { en: "{path} does not exist.", es: "{path} no existe." },
+    DoctorRecentMissing => { en: "Missing recent notebooks", es: "Cuadernos recientes ausentes" },
+    DoctorRecentMissingDetail => {
+        en: "{count} recent folder(s) no longer exist.",
+        es: "{count} carpeta(s) reciente(s) ya no existen."
+    },
+    DoctorOmarchyMissing => { en: "Omarchy theme not detected", es: "Tema de Omarchy no detectado" },
+    DoctorOmarchyMissingDetail => {
+        en: "The app follows Omarchy, but colors.toml was not found.",
+        es: "La app hereda de Omarchy, pero no se encontró colors.toml."
+    },
+    DoctorAppThemeMissing => { en: "App theme unavailable", es: "Tema de la app no disponible" },
+    DoctorAppThemeMissingDetail => {
+        en: "Theme {theme} is not installed.",
+        es: "El tema {theme} no está instalado."
+    },
+    DoctorConfigMissing => { en: "Notebook config missing", es: "Falta la config del cuaderno" },
+    DoctorConfigMissingDetail => {
+        en: "Create go-pretty-converter.yml to make this folder a notebook.",
+        es: "Crea go-pretty-converter.yml para convertir esta carpeta en un cuaderno."
+    },
+    DoctorSourceMissing => { en: "Source folder missing", es: "Falta la carpeta de origen" },
+    DoctorSourceMissingDetail => {
+        en: "{path} does not exist yet.",
+        es: "{path} todavía no existe."
+    },
+    DoctorNoDocuments => { en: "No chapters yet", es: "Aún no hay capítulos" },
+    DoctorNoDocumentsDetail => {
+        en: "Add .mdx files or create a chapter in the notebook.",
+        es: "Añade archivos .mdx o crea un capítulo en el cuaderno."
+    },
+    DoctorDocumentParse => { en: "Unreadable chapter", es: "Capítulo ilegible" },
+    DoctorDocumentParseDetail => { en: "{file}: {message}", es: "{file}: {message}" },
+    DoctorInvalidId => { en: "Invalid chapter ID", es: "ID de capítulo inválido" },
+    DoctorInvalidIdDetail => {
+        en: "{file} has id {id}; expected [X.Y.Z].",
+        es: "{file} tiene el id {id}; se esperaba [X.Y.Z]."
+    },
+    DoctorDuplicateIds => { en: "Duplicate chapter IDs", es: "IDs de capítulo duplicados" },
+    DoctorDuplicateIdsDetail => {
+        en: "{id} is shared by {files}.",
+        es: "{id} lo comparten {files}."
+    },
+    DoctorDraftsPending => { en: "Unsaved drafts", es: "Borradores sin guardar" },
+    DoctorDraftsPendingDetail => {
+        en: "{count} local draft(s) waiting to be saved.",
+        es: "{count} borrador(es) local(es) esperando guardarse."
+    },
+
     // Engine / errors
     EngineNotFound => { en: "Could not find the pretty-converter engine binary.", es: "No se encontró el binario pretty-converter del motor." },
     EngineVersionUnknown => { en: "unknown", es: "desconocida" },
@@ -397,8 +667,8 @@ catalog! {
 ///
 /// ```
 /// use cs_i18n::{Key, Locale, t};
-/// assert_eq!(t(Locale::Es, Key::NavDocuments), "Documentos");
-/// assert_eq!(t(Locale::En, Key::NavDocuments), "Documents");
+/// assert_eq!(t(Locale::Es, Key::NavDocuments), "Cuaderno");
+/// assert_eq!(t(Locale::En, Key::NavDocuments), "Notebook");
 /// ```
 #[must_use]
 pub const fn t(locale: Locale, key: Key) -> &'static str {
@@ -504,8 +774,8 @@ mod tests {
 
     #[test]
     fn spanish_and_english_differ_where_expected() {
-        assert_eq!(t(Locale::En, Key::NavDocuments), "Documents");
-        assert_eq!(t(Locale::Es, Key::NavDocuments), "Documentos");
+        assert_eq!(t(Locale::En, Key::NavDocuments), "Notebook");
+        assert_eq!(t(Locale::Es, Key::NavDocuments), "Cuaderno");
         assert_eq!(t(Locale::Es, Key::CommonSave), "Guardar");
     }
 
