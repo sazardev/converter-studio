@@ -5,6 +5,8 @@ SemVer.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
 ### Added
 
 - **Notion/Zed-style workspace shell**: collapsible workspace drawer (persisted `sidebar_collapsed`), no
