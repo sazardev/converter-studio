@@ -28,6 +28,7 @@ This repository contains the working foundation of the full product:
 - **Conversion**: per-format engine orchestration (`build --format … --json`), live stage status + streamed logs, cancellation that kills the whole process tree, PDF quality audit warnings, theme picker, fast/network-fonts/AZW3 toggles.
 - **History**: SQLite (`.pretty-converter/history.sqlite`) with WAL, numeric revisions, content-addressed artifacts (`artifacts/<sha256>.<ext>`), config snapshots, source manifests, warnings, pin/delete, config restore, retention pruning (10/30/100).
 - **Engine bridge**: pinned `pretty-converter` sidecar (`v0.12.1`), no shell interpolation, no changes required in the core repo, contract tests against the real binary.
+- **Windows installer**: flat Paper-branded per-user MSI (WiX Toolset v3) that bundles `converter-studio.exe`, the pinned engine under `engine\`, the MIT license and a Start Menu shortcut, with install-folder choice, launch-on-finish and a statically linked MSVC runtime (no VC++ redistributable or Rust/Go toolchain needed).
 - **Quality gates**: `rustfmt`, `clippy -D warnings`, unit tests, engine contract tests, `typos`, `cargo-deny`, `cargo-audit`, pre-commit and pre-push hooks, 3-OS CI, release workflow scaffold, tuned Cargo profiles.
 - **Atomic design + modular architecture**: `ui/{atoms,molecules,organisms}` and `app/{shell,welcome,documents,notebook,editor,block_editor,palette,explorer,doctor,convert,history,themes,settings,actions}`; validated on real Linux/Wayland — see [`docs/DESIGN_AUDIT.md`](docs/DESIGN_AUDIT.md).
 The remaining full-product work is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md) — no feature is treated as "MVP throwaway"; milestones are build order.
@@ -38,6 +39,19 @@ The remaining full-product work is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.m
 - **Go 1.26+** — only to build the pinned `pretty-converter` sidecar from the sibling checkout or module proxy.
 - **Linux build deps**: `clang`, `pkg-config`, `libxkbcommon-dev`, `libxkbcommon-x11-dev`, `libwayland-dev`, `libfontconfig-dev`, `libfreetype6-dev`, `libxcb1-dev`, `libxcb-xkb-dev`.
 - **Chrome/Chromium** and **Calibre** are detected by the engine itself (Chrome is optional and auto-downloaded; Calibre is only needed for Kindle output).
+
+## Install on Windows
+
+Download the latest `converter-studio-windows-x86_64.msi` from
+[Releases](https://github.com/sazardev/converter-studio/releases/latest) and run it. The MSI is a
+per-user install (no administrator prompt), defaults to `%LocalAppData%\Programs\Converter Studio`,
+adds a Start Menu shortcut, offers to launch the app on finish, and can be updated or removed from
+**Settings › Apps** (or **Add or remove programs**).
+
+Everything required at runtime is included: the Rust `converter-studio.exe`, the pinned
+`pretty-converter` sidecar in `engine\`, and a statically linked MSVC C runtime (no VC++
+redistributable). No Rust or Go toolchain is required. Headless Chrome for PDF output is downloaded
+automatically by the engine on first use; Calibre is only needed for Kindle (MOBI/AZW3) exports.
 
 ## Quick start
 
@@ -70,6 +84,18 @@ PRETTY_CONVERTER_BIN=/path/to/pretty-converter cargo run -p cs-app
 | `make check` / `make verify` | Everything above |
 | `make hooks` | Point git at `.githooks` |
 | `make build-release` | Optimized thin-LTO release binary |
+
+### Windows MSI
+
+The release workflow builds the MSI on `windows-latest` after the portable zip. Locally on Windows
+(Git Bash) with [WiX Toolset v3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm)
+on `PATH` or `WIX_BIN_DIR` pointing at its extracted binaries:
+
+```bash
+cargo build -p cs-app --release --target x86_64-pc-windows-msvc
+ENGINE_GOOS=windows ENGINE_GOARCH=amd64 ./scripts/build-engine.sh
+./scripts/build-windows-msi.sh   # -> dist/Converter-Studio-<version>-x64.msi
+```
 
 ### Hooks
 
@@ -131,9 +157,12 @@ crates/
               welcome, documents, notebook overview, live editor, block_editor entity,
               command palette, custom explorer modal, workspace doctor, convert, history,
               themes, settings sub-pages
+    build.rs  Windows icon + version resources (winresource)
     theme.rs  AppTheme → GPUI Kit theme mapping + flat tint helpers
     util.rs   Platform UI/mono font helpers, labels, local timestamps, OS open helper
-scripts/      Engine build, hooks
+assets/branding/  Flat app icon source SVG, 512 px PNG, multi-size ICO
+installer/windows/ WiX MSI definition, branded banner/dialog bitmaps, license RTF
+scripts/      Engine build, Windows MSI build, hooks
 .githooks/    pre-commit / pre-push
 docs/         Roadmap, design audit, ADRs, agent rails, screenshots
 ```
@@ -166,6 +195,7 @@ Notion/Zed-adapted, strictly flat language: **no shadows, no gradients, no decor
 - `cargo deny` covers advisories, licenses, wildcard bans, and registry sources. Six upstream unmaintained transitive crates from GPUI Kit 1.0.0 are documented and ignored in `deny.toml` with reasons; re-evaluate on every GPUI Kit bump.
 - `typos` checks English prose/identifiers; the Spanish translation catalog is excluded and covered by key-parity/non-empty tests.
 - CI runs lint, typos, supply chain, and tests on Linux, macOS, and Windows with the pinned engine built from Go 1.26.
+- Release tags publish Linux/macOS `.tar.gz`, Windows `.zip`, and the checksum-verified WiX-built `converter-studio-windows-x86_64.msi` with the bundled sidecar.
 
 ## Documentation themes
 

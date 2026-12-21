@@ -235,6 +235,21 @@ frontmatter block is a hard parse error matching the engine.
 - Parsers for human-readable `check`/`theme list` strip ANSI; JSON responses are typed and
   tolerantly parsed; contract tests validate against the real pinned binary.
 
+### 3.11 Packaging & Windows installer
+- The Windows release artifact is `converter-studio-windows-x86_64.msi`, built with WiX Toolset
+  v3.14.1 from `installer/windows/converter-studio.wxs` via `scripts/build-windows-msi.sh`.
+- Per-user x64 install without elevation to `%LocalAppData%\Programs\Converter Studio` containing
+  `converter-studio.exe`, `engine\pretty-converter.exe`, and `LICENSE.txt`; install folder is
+  selectable and the wizard offers a launch-on-finish checkbox. A Start Menu shortcut and ARP icon/help
+  metadata are registered; uninstall removes files, shortcut and folders, leaving user notebooks and
+  settings in place.
+- Wizard chrome is flat and Paper-branded: custom banner/dialog BMPs and MIT license RTF with the
+  stock `WixUI_InstallDir` flow. ProductVersion comes from the workspace Cargo version and UpgradeCode
+  is stable for in-place upgrades.
+- The MSI payload is self-contained: static MSVC C runtime (no VC++ redistributable), Rust binary and
+  pinned Go sidecar; no Rust/Go toolchain at install or runtime. Headless Chrome auto-download and
+  optional Calibre for Kindle remain engine-managed.
+
 ## 4. Data formats
 
 ### `go-pretty-converter.yml`
@@ -275,7 +290,8 @@ See §3.5. Schema version 1; future changes require migration support (roadmap).
 - **Reliability:** engine version drift detected by contract tests; corrupt settings recovered;
   pinned revisions survive pruning; cleanup only removes unreferenced artifact blobs.
 - **Cross-platform:** Linux, Windows, macOS; Unix process groups vs Windows `taskkill`; platform
-  dirs via `directories`; release matrix bundles sidecar beside executable.
+  dirs via `directories`; release matrix bundles sidecar beside executable; Windows MSI packages
+  the app, sidecar and static CRT for per-user installation.
 
 ## 6. Acceptance & verification
 

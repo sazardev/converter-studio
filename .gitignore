@@ -1,5 +1,6 @@
 /target/
 /target/engine/
+/dist/
 **/*.rs.bk
 .DS_Store
 Thumbs.db

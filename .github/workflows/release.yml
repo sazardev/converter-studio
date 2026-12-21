@@ -86,9 +86,36 @@ jobs:
           cp "target/${{ matrix.target }}/release/converter-studio.exe" dist/converter-studio.exe
           cp target/engine/pretty-converter.exe dist/engine/pretty-converter.exe
           cd dist && 7z a "../${{ matrix.artifact }}.zip" .
+      - name: Install WiX Toolset
+        if: runner.os == 'Windows'
+        id: wix
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip'
+          $expected = '6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31'
+          $zip = Join-Path $env:RUNNER_TEMP 'wix314-binaries.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'wix314'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "WiX Toolset checksum mismatch: $actual"
+          }
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          "wix_dir=$dir" >> $env:GITHUB_OUTPUT
+      - name: Build Windows MSI
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          WIX_BIN_DIR: ${{ steps.wix.outputs.wix_dir }}
+          APP_EXE: target/${{ matrix.target }}/release/converter-studio.exe
+          ENGINE_EXE: target/engine/pretty-converter.exe
+          MSI_NAME: ${{ matrix.artifact }}.msi
+        run: ./scripts/build-windows-msi.sh
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             ${{ matrix.artifact }}.tar.gz
             ${{ matrix.artifact }}.zip
+            dist/${{ matrix.artifact }}.msi

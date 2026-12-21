@@ -45,3 +45,4 @@ Options rejected and why.
 | [0006](0006-supply-chain-and-lint-policy.md) | Pinned GPUI Kit, forbidden unsafe, audit/deny gates | Accepted |
 | [0007](0007-atomic-writes-and-path-safety.md) | Atomic writes, source-directory containment, trash-instead-of-delete | Accepted |
 | [0008](0008-local-memory-explorer-doctor-omarchy.md) | Local session/draft memory, custom explorer + folder adoption, Doctor fixes, Omarchy theme inheritance | Accepted |
+| [0009](0009-windows-msi-self-contained-packaging.md) | Self-contained per-user Windows MSI with bundled sidecar, static CRT and branded WixUI | Accepted |

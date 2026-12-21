@@ -17,8 +17,10 @@ definition. Checked items exist in the repository today and have automated cover
 - [x] CI: lint, typos, supply chain, 3-OS test matrix with pinned engine contract tests
 - [x] Cargo profiles tuned for runtime speed and compile-time RAM (thin LTO, line tables, dep opt-level)
 - [x] Release workflow scaffold for Linux/macOS/Windows with bundled sidecar
-- [ ] Custom app icon, .desktop entry, Windows resources, macOS Info.plist
-- [ ] Installers: AppImage/tar.gz + .deb (Linux), MSI/NSIS (Windows), universal `.app` + dmg (macOS)
+- [x] Flat brand icon assets (SVG/PNG/multi-size ICO) + Windows executable icon/version resources
+- [ ] .desktop entry and macOS Info.plist
+- [x] Windows MSI installer: per-user, branded WixUI, bundled sidecar, static CRT, Start Menu shortcut
+- [ ] Installers: AppImage/tar.gz + .deb (Linux), NSIS/optional desktop shortcut (Windows), universal `.app` + dmg (macOS)
 - [ ] Code signing + notarization (Apple Developer ID, Windows certificate via secrets)
 - [ ] Auto-update check with signed release metadata
 - [ ] `cargo-machete` unused-dependency check, `cargo-semver-checks` where relevant, coverage reporting
@@ -168,7 +170,8 @@ definition. Checked items exist in the repository today and have automated cover
 - [x] Sidecar build script with sibling checkout / module-proxy fallback and pinned version
 - [x] CI + release workflows scaffolded with bundled sidecar layout (`engine/pretty-converter`)
 - [ ] Universal macOS binary packaging (engine lipo + app), Info.plist, notarization
-- [ ] Windows installer + resource/icon + Authenticode
+- [x] Windows MSI installer (per-user, branded WixUI, bundled sidecar, static CRT) + resource/icon
+- [ ] Windows Authenticode signing (MSI/EXE) and installer locale selection (EN/ES)
 - [ ] Linux AppImage + .desktop + icon theme + Vulkan/Wayland/X11 notes
 - [ ] Release notes automation, checksums, SBOM
 - [ ] Crash/error reporting opt-in with local logs, privacy-first defaults

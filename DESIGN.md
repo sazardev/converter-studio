@@ -88,6 +88,18 @@ callouts and selected blocks without transparency stacking.
 - Inline styles: bold = 700 weight, italic = italic face, inline code = accent text on `field`
   background, links = accent + underline.
 
+## Brand mark & installer artwork
+
+- `assets/branding/converter-studio.svg` is the flat brand source: ink rounded tile, paper sheet,
+  coral bookmark ribbon and three short text bars built from Paper/Ink tokens. Matching 512 px PNG
+  and multi-size ICO (16–256 px) are committed; there are no gradients, shadows, borders or 3D.
+- The Windows executable embeds the ICO plus product version strings via `cs-app/build.rs`
+  (`winresource`), so Explorer, taskbar and shortcuts show the product identity.
+- MSI wizard art lives in `installer/windows/`: `banner.bmp` (493×58) is flat Paper with a Canvas/
+  Terracotta right edge, and `dialog.bmp` (493×312) pairs a Canvas artwork panel (brand mark,
+  wordmark, `PDF · EPUB · Kindle` tagline) with a clean Paper text column. `license.rtf` mirrors the
+  root MIT license for the stock `WixUI_InstallDir` flow (English installer UI).
+
 ## Layout & shell
 
 - Atomic design in `crates/cs-app/src/ui/`:

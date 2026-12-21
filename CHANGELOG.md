@@ -5,6 +5,20 @@ SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- **Windows MSI installer**: flat Paper-branded per-user x64 installer built with WiX Toolset v3.14.1
+  (`scripts/build-windows-msi.sh`, `installer/windows/`) that bundles `converter-studio.exe`, the
+  pinned engine under `engine\`, `LICENSE.txt`, a Start Menu shortcut, install-folder selection and a
+  launch-on-finish checkbox; includes ARP metadata/icon and a stable UpgradeCode for upgrades.
+- **Brand icon & Windows resources**: flat Paper/Ink brand mark (`assets/branding/` SVG, 512 PNG,
+  multi-size ICO) and Windows-only `winresource` build script embedding the icon and version strings
+  into `converter-studio.exe`.
+- **Self-contained Windows runtime**: `.cargo/config.toml` links the MSVC C runtime statically for
+  `x86_64-pc-windows-msvc`, so the MSI/zip run without the VC++ redistributable; the release workflow
+  downloads the checksum-verified WiX Toolset, builds `converter-studio-windows-x86_64.msi`, and
+  publishes it alongside the Linux/macOS/Windows archives.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

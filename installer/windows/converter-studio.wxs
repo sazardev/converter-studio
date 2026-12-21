@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Converter Studio — Windows Installer (MSI) definition (WiX Toolset v3).
+
+  Per-user install (no UAC): LocalAppData\Programs\Converter Studio.
+  Payload is self-contained: the Rust GUI binary, the pinned Go engine sidecar
+  under engine\, the MIT license, Start Menu shortcut, and a flat Paper-branded
+  WixUI wizard. All payload paths and branding files are passed by
+  scripts/build-windows-msi.sh via -d preprocessor variables.
+
+  Update the ProductVersion via $(var.Version) and keep UpgradeCode stable so
+  newer releases upgrade in place.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="Converter Studio"
+           Language="1033"
+           Codepage="1252"
+           Version="$(var.Version)"
+           Manufacturer="sazardev"
+           UpgradeCode="721E0157-B69B-4214-8BDB-D38EF24355CD">
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perUser"
+             Platform="x64"
+             Description="Converter Studio installer"
+             Comments="Write books in a calm live editor and export PDF, EPUB 3 and Kindle through the pinned go-pretty-converter engine."
+             Keywords="Converter Studio,books,markdown,mdx,pdf,epub,kindle" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/sazardev/converter-studio" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/sazardev/converter-studio/releases/latest" />
+
+    <!-- WixUI_InstallDir configuration and ExitDialog launch checkbox. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Converter Studio" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#ConverterStudioExe]" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.BannerBmp)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.DialogBmp)" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsFolder" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="Converter Studio">
+            <Directory Id="EngineFolder" Name="engine" />
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="Converter Studio" />
+      </Directory>
+    </Directory>
+
+    <Feature Id="ProductFeature" Title="Converter Studio" Level="1">
+      <ComponentRef Id="ApplicationFiles" />
+      <ComponentRef Id="EngineFiles" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="ApplicationFiles" Guid="FF47DD9C-D513-4261-A822-1BE15E482C99">
+        <File Id="ConverterStudioExe"
+              Source="$(var.AppExe)"
+              Name="converter-studio.exe"
+              KeyPath="yes" />
+        <File Id="LicenseFile"
+              Source="$(var.LicenseFile)"
+              Name="LICENSE.txt" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="EngineFolder">
+      <Component Id="EngineFiles" Guid="E36BD2EA-0671-4455-915C-E8B61A11B03F">
+        <File Id="PrettyConverterExe"
+              Source="$(var.EngineExe)"
+              Name="pretty-converter.exe"
+              KeyPath="yes" />
+        <RemoveFolder Id="RemoveEngineFolder" Directory="EngineFolder" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcuts" Guid="0B216590-6F79-43BB-90E3-1A9B0BE96EF7">
+        <Shortcut Id="ConverterStudioStartMenu"
+                  Name="Converter Studio"
+                  Description="Write books and export PDF, EPUB and Kindle"
+                  Target="[#ConverterStudioExe]"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico"
+                  IconIndex="0" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\sazardev\Converter Studio"
+                       Name="StartMenuShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <CustomAction Id="LaunchApplication"
+                  BinaryKey="WixCA"
+                  DllEntry="WixShellExec"
+                  Impersonate="yes" />
+
+    <UI>
+      <UIRef Id="WixUI_InstallDir" />
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="doAction"
+               Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
+    </UI>
+  </Product>
+</Wix>

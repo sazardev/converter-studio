@@ -10,3 +10,8 @@ git-fetch-with-cli = true
 [build]
 # Keep debug symbols minimal to reduce disk/RAM during development.
 incremental = true
+
+# Ship Windows releases with the C runtime linked statically so the MSI/zip
+# runs on a clean Windows install without the VC++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

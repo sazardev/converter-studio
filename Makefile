@@ -3,7 +3,7 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 .PHONY: help fmt fmt-check lint clippy test test-contract engine audit deny typos \
-        check verify hooks run build build-release clean ci
+        check verify hooks run build build-release msi clean ci
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -52,6 +52,9 @@ build: ## Debug build
 
 build-release: ## Optimized release build
 	cargo build -p cs-app --release
+
+msi: ## Build Windows MSI installer (requires WiX v3 candle/light or WIX_BIN_DIR)
+	./scripts/build-windows-msi.sh
 
 ci: lint test audit deny ## CI-equivalent gate
 

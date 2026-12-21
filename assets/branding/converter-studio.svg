@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Converter Studio">
+  <!-- Flat Paper/Ink brand mark: ink tile, paper sheet, coral bookmark. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#1C1B18"/>
+  <rect x="64" y="40" width="124" height="176" rx="16" fill="#FBF9F4"/>
+  <path d="M134 40h36v106l-18-16-18 16z" fill="#D96C4F"/>
+  <rect x="86" y="148" width="80" height="12" rx="6" fill="#57534B"/>
+  <rect x="86" y="172" width="64" height="12" rx="6" fill="#57534B"/>
+  <rect x="86" y="196" width="48" height="12" rx="6" fill="#A8402A"/>
+</svg>

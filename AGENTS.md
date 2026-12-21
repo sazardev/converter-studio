@@ -31,6 +31,7 @@ make check           # lint + test + audit + deny (alias: make verify / make ci)
 make hooks           # install .githooks (core.hooksPath)
 make run             # run the app
 make build-release   # thin-LTO release build
+./scripts/build-windows-msi.sh  # branded Windows MSI (needs WiX v3 candle/light or WIX_BIN_DIR)
 ```
 
 - Focused checks: `cargo test -p cs-domain <substring>`, `cargo test -p cs-engine --test contract`.
@@ -58,7 +59,7 @@ crates/cs-engine  Engine discovery, process runner (no shell, streamed lines, pr
                   typed CLI JSON contracts, parse.rs for check/theme list, themes.rs builtin catalog
                   (tests/contract.rs runs against the real pinned binary)
 crates/cs-ui      AppTheme/AppColors tokens, Paper/Ink builtins, ThemeStore custom themes, WCAG checks
-crates/cs-app     main.rs bootstrap + theme.rs mapping + util.rs helpers
+crates/cs-app     build.rs (Windows icon/version resources), main.rs bootstrap + theme.rs mapping + util.rs helpers
                   ui/{atoms,molecules,organisms}.rs (atomic design system)
                   app/mod.rs (state + constructor), app/actions.rs (controller actions),
                   app/shell.rs (template), app/{welcome,documents,convert,history,themes,settings}.rs (pages)
