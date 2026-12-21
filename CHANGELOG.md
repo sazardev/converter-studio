@@ -5,6 +5,10 @@ SemVer.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows MSI validation**: per-user components now use HKCU registry key paths (ICE38) and install directly under `%LocalAppData%\Converter Studio` with cleanup entries (ICE64), so the Windows release job links and publishes the MSI.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

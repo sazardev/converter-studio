@@ -102,8 +102,7 @@ Windows MSI packaging (`scripts/build-windows-msi.sh`) reads `VERSION` (default:
 `Cargo.toml`), `APP_EXE`, `ENGINE_EXE`, `WIX_BIN_DIR`, `OUTPUT_DIR`, and `MSI_NAME`; it stages the
 payload under `target/msi/`, composes `installer/windows/converter-studio.wxs` with the branded
 bitmaps/license/icon, and runs `candle`/`light` to produce `dist/Converter-Studio-<version>-x64.msi`
-or the release artifact name passed by CI. The MSI is per-user (`LocalAppData\Programs\Converter
-Studio`) with a stable UpgradeCode, Start Menu shortcut, install-dir choice and launch-on-finish;
+or the release artifact name passed by CI. The MSI is per-user (`LocalAppData\Converter Studio`) with a stable UpgradeCode, Start Menu shortcut, install-dir choice and launch-on-finish;
 the sidecar is installed under `engine/` where `Engine::discover` already looks.
 
 ## Quality gates

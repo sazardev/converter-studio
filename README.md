@@ -44,7 +44,7 @@ The remaining full-product work is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.m
 
 Download the latest `converter-studio-windows-x86_64.msi` from
 [Releases](https://github.com/sazardev/converter-studio/releases/latest) and run it. The MSI is a
-per-user install (no administrator prompt), defaults to `%LocalAppData%\Programs\Converter Studio`,
+per-user install (no administrator prompt), defaults to `%LocalAppData%\Converter Studio`,
 adds a Start Menu shortcut, offers to launch the app on finish, and can be updated or removed from
 **Settings › Apps** (or **Add or remove programs**).
 

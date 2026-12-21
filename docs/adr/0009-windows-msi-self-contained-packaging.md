@@ -24,8 +24,9 @@ the executable.
   checksum. `installer/windows/converter-studio.wxs` defines the package and
   `scripts/build-windows-msi.sh` stages the payload and invokes the tools.
 - **Per-user install without UAC** (`InstallScope="perUser"`, `Platform="x64"`)
-  under `%LocalAppData%\Programs\Converter Studio`, with `ProgramsFolder` and an
-  `engine\` subdirectory. A stable `UpgradeCode` plus `MajorUpgrade` supports
+  under `%LocalAppData%\Converter Studio` with an `engine\` subdirectory. Per-user
+  components use HKCU registry key paths and `RemoveFolder` entries so Windows
+  Installer ICE38/ICE64 validation passes. A stable `UpgradeCode` plus `MajorUpgrade` supports
   in-place upgrades; uninstall removes app files, the Start Menu shortcut and
   empty folders while leaving user notebooks/settings untouched.
 - **Everything included**: `converter-studio.exe`, `engine\pretty-converter.exe`,

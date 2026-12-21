@@ -238,7 +238,7 @@ frontmatter block is a hard parse error matching the engine.
 ### 3.11 Packaging & Windows installer
 - The Windows release artifact is `converter-studio-windows-x86_64.msi`, built with WiX Toolset
   v3.14.1 from `installer/windows/converter-studio.wxs` via `scripts/build-windows-msi.sh`.
-- Per-user x64 install without elevation to `%LocalAppData%\Programs\Converter Studio` containing
+- Per-user x64 install without elevation to `%LocalAppData%\Converter Studio` containing
   `converter-studio.exe`, `engine\pretty-converter.exe`, and `LICENSE.txt`; install folder is
   selectable and the wizard offers a launch-on-finish checkbox. A Start Menu shortcut and ARP icon/help
   metadata are registered; uninstall removes files, shortcut and folders, leaving user notebooks and
