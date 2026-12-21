@@ -5,6 +5,8 @@ SemVer.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Added
 
 - **Windows MSI installer**: flat Paper-branded per-user x64 installer built with WiX Toolset v3.14.1

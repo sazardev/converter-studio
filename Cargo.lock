@@ -1153,7 +1153,7 @@ dependencies = [
 
 [[package]]
 name = "cs-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-channel",
  "cs-domain",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "cs-domain"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cs-i18n",
  "directories",
@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "cs-engine"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cs-domain",
  "libc",
@@ -1195,11 +1195,11 @@ dependencies = [
 
 [[package]]
 name = "cs-i18n"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "cs-ui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cs-domain",
  "cs-i18n",
